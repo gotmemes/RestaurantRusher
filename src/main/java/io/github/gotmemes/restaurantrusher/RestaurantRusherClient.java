@@ -1,0 +1,94 @@
+package io.github.gotmemes.restaurantrusher;
+
+import io.github.gotmemes.restaurantrusher.command.RestaurantRusherCommand;
+import io.github.gotmemes.restaurantrusher.config.RestaurantRusherConfig;
+import io.github.gotmemes.restaurantrusher.core.CustomerTracker;
+import io.github.gotmemes.restaurantrusher.core.TrackerEvent;
+import io.github.gotmemes.restaurantrusher.game.IndicatorScanner;
+import io.github.gotmemes.restaurantrusher.game.OrderBarReader;
+import io.github.gotmemes.restaurantrusher.hud.CustomerListHud;
+import io.github.gotmemes.restaurantrusher.render.ArrowHud;
+import net.fabricmc.api.ClientModInitializer;
+import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallback;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLevelEvents;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents;
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
+import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
+import net.fabricmc.fabric.api.client.rendering.v1.hud.VanillaHudElements;
+import net.minecraft.client.Minecraft;
+import net.minecraft.resources.Identifier;
+import net.minecraft.util.Util;
+import org.polyfrost.oneconfig.api.hud.v1.HudManager;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+/**
+ * The client entry point: tracks Mineplex Restaurant Rush customers from their seat indicators, the
+ * order boss bar and chat ({@link CustomerTracker}), and points at them with edge arrows ({@link
+ * ArrowHud}) and a customer list ({@link CustomerListHud}). Client-side only: it reads what the
+ * server already sends and sends nothing.
+ */
+public final class RestaurantRusherClient implements ClientModInitializer {
+  /** {@code mod_id} in gradle.properties. */
+  public static final String MOD_ID = ModInfo.ID;
+
+  /** {@code mod_name} in gradle.properties. */
+  public static final String MOD_NAME = ModInfo.NAME;
+
+  public static final Logger LOGGER = LoggerFactory.getLogger(MOD_NAME);
+
+  private static final CustomerTracker TRACKER = new CustomerTracker();
+
+  public static CustomerTracker tracker() {
+    return TRACKER;
+  }
+
+  /** The tracker's clock, in seconds. Monotonic, shared by ticks, chat and frames. */
+  public static double now() {
+    return Util.getNanos() / 1e9;
+  }
+
+  @Override
+  public void onInitializeClient() {
+    RestaurantRusherConfig.INSTANCE.preload();
+    TRACKER.setListener(RestaurantRusherClient::log);
+
+    ClientCommandRegistrationCallback.EVENT.register(
+        (dispatcher, context) -> RestaurantRusherCommand.register(dispatcher));
+    ClientTickEvents.END_CLIENT_TICK.register(RestaurantRusherClient::tick);
+    // overlay == true is the action bar; order chat is ordinary system chat.
+    ClientReceiveMessageEvents.GAME.register((message, overlay) -> {
+      if (!overlay) {
+        TRACKER.onChat(message.getString(), now());
+      }
+    });
+    ClientLevelEvents.AFTER_CLIENT_LEVEL_CHANGE.register((client, level) -> TRACKER.leaveWorld());
+    ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> TRACKER.leaveWorld());
+
+    HudElementRegistry.attachElementBefore(
+        VanillaHudElements.CHAT,
+        Identifier.fromNamespaceAndPath(MOD_ID, "customer_arrows"),
+        ArrowHud.INSTANCE);
+    HudManager.register(new CustomerListHud(), RestaurantRusherConfig.INSTANCE.id);
+
+    LOGGER.info("{} initialised", MOD_NAME);
+  }
+
+  private static void tick(Minecraft mc) {
+    if (mc.level == null) {
+      return;
+    }
+    OrderBarReader.Result bar = OrderBarReader.read(mc);
+    TRACKER.update(now(), IndicatorScanner.scan(mc.level), bar.cards(), bar.present());
+  }
+
+  private static void log(TrackerEvent e) {
+    if (e.type() == TrackerEvent.Type.NUMBER_FIXED) {
+      LOGGER.info(
+          "Order number corrected to #{} at ({}, {}): {}", e.number(), e.x(), e.z(), e.detail());
+    } else {
+      LOGGER.debug("{} #{} at ({}, {}) {}", e.type(), e.number(), e.x(), e.z(), e.detail());
+    }
+  }
+}

@@ -1,0 +1,418 @@
+package io.github.gotmemes.restaurantrusher.test;
+
+import com.mojang.blaze3d.platform.InputConstants;
+import io.github.gotmemes.restaurantrusher.RestaurantRusherClient;
+import io.github.gotmemes.restaurantrusher.config.ArrowStyle;
+import io.github.gotmemes.restaurantrusher.config.LabelFont;
+import io.github.gotmemes.restaurantrusher.config.RestaurantRusherConfig;
+import io.github.gotmemes.restaurantrusher.config.TextEffect;
+import io.github.gotmemes.restaurantrusher.core.CustomerView;
+import io.github.gotmemes.restaurantrusher.core.Indicator;
+import io.github.gotmemes.restaurantrusher.core.IndicatorKind;
+import io.github.gotmemes.restaurantrusher.core.OrderBarParser;
+import io.github.gotmemes.restaurantrusher.core.Phase;
+import io.github.gotmemes.restaurantrusher.core.TrackerSnapshot;
+import io.github.gotmemes.restaurantrusher.core.Urgency;
+import io.github.gotmemes.restaurantrusher.game.IndicatorScanner;
+import io.github.gotmemes.restaurantrusher.game.OrderBarReader;
+import io.github.gotmemes.restaurantrusher.render.ArrowHud;
+import java.util.List;
+import java.util.Locale;
+import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
+import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
+import net.fabricmc.fabric.api.client.gametest.v1.context.TestServerContext;
+import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.FontDescription;
+import net.minecraft.network.chat.MutableComponent;
+import net.minecraft.network.chat.Style;
+import net.minecraft.resources.Identifier;
+import net.minecraft.server.bossevents.CustomBossEvent;
+import net.minecraft.util.RandomSource;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+/**
+ * End-to-end in a real client: Restaurant Rush-style seat indicators (paper {@code item_display}s
+ * with {@code rr:} item models, toggled by scale), an order boss bar in font {@code rr:hud_left},
+ * and the completion chat. The player stands in for the overhead camera: spectator mode, pitch 62
+ * looking +z, like the Diner camera.
+ *
+ * <ul>
+ *   <li>Seat A, 10 blocks behind: below the screen, in front of the camera plane → bottom arrow.
+ *   <li>Seat B, ahead: on screen → a label over it.
+ *   <li>Seat C, 25 blocks behind: behind the camera plane → still a bottom arrow.
+ * </ul>
+ *
+ * <p>Assertions read the tracker snapshot and the markers {@link ArrowHud} drew in the last frame;
+ * the screenshots are for judging the look.
+ */
+public final class RestaurantRusherClientGameTest implements FabricClientGameTest {
+
+  private static final Logger LOGGER =
+      LoggerFactory.getLogger(RestaurantRusherClient.MOD_NAME + " GameTest");
+
+  private static final double EYE_X = 0.5;
+  private static final double EYE_Z = 0.5;
+  private static final int FEET_Y = 100;
+  private static final double SEAT_Y = 93;
+
+  private record Seat(String tag, double x, double z) {}
+
+  private static final Seat A = new Seat("rr_a", 0.5, -9.5);
+  private static final Seat B = new Seat("rr_b", 2.0, 6.0);
+  private static final Seat C = new Seat("rr_c", 0.5, -25.0);
+
+  @Override
+  public void runTest(ClientGameTestContext context) {
+    context.runOnClient(mc -> mc.options.pauseOnLostFocus = false);
+
+    try (TestSingleplayerContext singleplayer = context.worldBuilder().create()) {
+      TestServerContext server = singleplayer.getServer();
+      run(server, "gamerule advance_time false");
+      run(server, "gamemode spectator @a");
+      run(server, String.format(Locale.ROOT, "tp @a %s %d %s 0 62", EYE_X, FEET_Y, EYE_Z));
+      singleplayer.getConnection().waitForChunksRender();
+      context.waitTicks(20);
+
+      for (Seat s : List.of(A, B, C)) {
+        summonSeat(server, s);
+      }
+      context.waitTicks(10);
+      checkWaiting(context);
+
+      // A's order is taken and placed: alert off, mood and order tag #1 on, card #1 on the bar.
+      setScale(server, A, "alert", 0);
+      setScale(server, A, "mood", 0.26f);
+      summonOrderTag(server, A, 1);
+      server.runOnServer(srv -> {
+        CustomBossEvent bar =
+            srv.getCustomBossEvents()
+                .create(
+                    RandomSource.create(),
+                    Identifier.fromNamespaceAndPath(RestaurantRusherClient.MOD_ID, "orders"),
+                    orderBar(1, 34));
+        bar.setPlayers(srv.getPlayerList().getPlayers());
+      });
+      context.waitTicks(10);
+      checkOrdered(context);
+      checkStyles(context);
+
+      // Served: mood off, "+17s" over the seat, and the completion chat.
+      setScale(server, A, "mood", 0);
+      run(
+          server,
+          String.format(
+              Locale.ROOT,
+              "summon minecraft:text_display %s %s %s {Tags:[\"%s_served\"],text:\"+17s\",%s}",
+              A.x,
+              SEAT_Y + 0.05,
+              A.z,
+              A.tag,
+              transformation(1.2f)));
+      server.runOnServer(srv ->
+          srv.getPlayerList()
+              .broadcastSystemMessage(
+                  Component.literal("Game> Order #1 completed. +17 seconds"), false));
+      context.waitTicks(5);
+      run(server, "kill @e[tag=" + A.tag + "]");
+      run(server, "kill @e[tag=" + A.tag + "_served]");
+      context.waitTicks(5);
+      TrackerSnapshot afterServe = snapshot(context);
+      expect(
+          afterServe.customers().size() == 2, "served customer is gone: " + afterServe.customers());
+
+      checkHiddenUnderF1(context);
+      checkCommandToggle(context);
+      checkConfigCommand(context);
+    }
+  }
+
+  // --- checks --------------------------------------------------------------------------------
+
+  private static void checkWaiting(ClientGameTestContext context) {
+    TrackerSnapshot snap = snapshot(context);
+    expect(snap.active(), "seated customers make the round active");
+    expect(snap.customers().size() == 3, "three customers: " + snap.customers());
+    for (CustomerView c : snap.customers()) {
+      expect(c.phase() == Phase.WAITING, "waiting to order: " + c);
+    }
+    List<ArrowHud.Drawn> frame = frame(context);
+    context.takeScreenshot(RestaurantRusherClient.MOD_ID + "_00_waiting");
+    int guiHeight = context.computeOnClient(mc -> mc.getWindow().getGuiScaledHeight());
+    expect(frame.size() == 3, "three markers drawn: " + frame);
+    int onScreen = 0;
+    for (ArrowHud.Drawn d : frame) {
+      int seconds = Integer.parseInt(d.text().replace("s", ""));
+      expect(seconds >= 27 && seconds <= 30, "fresh 30 s countdown: " + d);
+      if (d.onScreen()) {
+        onScreen++;
+      } else {
+        expect(
+            d.y() > guiHeight * 0.8f,
+            "arrow on the bottom edge: " + d + " (gui height " + guiHeight + ")");
+        expect(Math.abs(d.angle() - Math.PI / 2) < 0.6, "arrow points down: " + d);
+      }
+    }
+    expect(onScreen == 1, "only seat B is on screen: " + frame);
+  }
+
+  private static void checkOrdered(ClientGameTestContext context) {
+    TrackerSnapshot snap = snapshot(context);
+    CustomerView a =
+        snap.customers().stream()
+            .filter(c -> Math.abs(c.z() - A.z) < 0.3)
+            .findFirst()
+            .orElseThrow(() -> new AssertionError("seat A missing: " + snap.customers()));
+    expect(a.phase() == Phase.ORDERED, "seat A ordered: " + a);
+    // The real client's text component yields the tag glyphs through getString().
+    List<Indicator> tags =
+        context.computeOnClient(mc -> IndicatorScanner.scan(mc.level)).stream()
+            .filter(i -> i.kind() == IndicatorKind.ORDER_TAG)
+            .toList();
+    expect(tags.size() == 1 && tags.get(0).number() == 1, "seat A's tag reads #1: " + tags);
+    expect(a.number() == 1, "seat A is #1: " + a);
+    List<ArrowHud.Drawn> frame = frame(context);
+    context.takeScreenshot(RestaurantRusherClient.MOD_ID + "_01_ordered");
+    expect(
+        frame.stream()
+            .anyMatch(d -> !d.onScreen() && d.text().startsWith("#1 ") && d.text().endsWith("s")),
+        "arrow labelled #1 with seconds: " + frame);
+  }
+
+  /**
+   * The labels and the smooth arrow go through OneConfig's renderer, and each "Label Style" option
+   * shows. Options are set on the static fields directly (nothing is saved) and restored.
+   */
+  private static void checkStyles(ClientGameTestContext context) {
+    expect(
+        context.computeOnClient(mc -> ArrowHud.INSTANCE.usedOneConfigRenderer()),
+        "labels drawn with OneConfig's renderer (InlinePolyCanvas)");
+
+    context.runOnClient(mc -> RestaurantRusherConfig.labelEffect = TextEffect.OUTLINE);
+    styleShot(context, RestaurantRusherClient.MOD_ID + "_03_outline");
+
+    context.runOnClient(mc -> {
+      RestaurantRusherConfig.labelEffect = TextEffect.SHADOW;
+      RestaurantRusherConfig.labelFont = LabelFont.POPPINS;
+      RestaurantRusherConfig.labelRadius = 4;
+      RestaurantRusherConfig.labelScale = 1.2f;
+    });
+    styleShot(context, RestaurantRusherClient.MOD_ID + "_04_poppins");
+
+    context.runOnClient(mc -> {
+      RestaurantRusherConfig.labelFont = LabelFont.MINECRAFT;
+      RestaurantRusherConfig.labelBold = true;
+      RestaurantRusherConfig.labelBackground = false;
+      RestaurantRusherConfig.labelScale = 1f;
+      RestaurantRusherConfig.arrowStyle = ArrowStyle.PIXEL;
+    });
+    styleShot(context, RestaurantRusherClient.MOD_ID + "_05_pixel_bold");
+
+    context.runOnClient(mc -> {
+      RestaurantRusherConfig.labelEffect = TextEffect.SHADOW;
+      RestaurantRusherConfig.labelBold = false;
+      RestaurantRusherConfig.labelBackground = true;
+      RestaurantRusherConfig.labelRadius = 2;
+      RestaurantRusherConfig.arrowStyle = ArrowStyle.SMOOTH;
+    });
+    expect(
+        context.computeOnClient(mc -> ArrowHud.INSTANCE.usedOneConfigRenderer()),
+        "OneConfig's renderer survived every style");
+  }
+
+  private static void styleShot(ClientGameTestContext context, String name) {
+    List<ArrowHud.Drawn> frame = frame(context);
+    expect(frame.size() == 3, "three markers in " + name + ": " + frame);
+    context.takeScreenshot(name);
+  }
+
+  private static void checkHiddenUnderF1(ClientGameTestContext context) {
+    context.runOnClient(mc -> mc.gui.hud.toggle());
+    context.waitTicks(3);
+    expect(nothingDrawn(context), "nothing drawn under F1");
+    context.takeScreenshot(RestaurantRusherClient.MOD_ID + "_02_f1");
+    context.runOnClient(mc -> mc.gui.hud.toggle());
+    context.waitTicks(3);
+    expect(!frame(context).isEmpty(), "markers back after F1");
+  }
+
+  private static void checkCommandToggle(ClientGameTestContext context) {
+    typeCommand(context, RestaurantRusherClient.MOD_ID);
+    context.waitTicks(3);
+    expect(
+        !RestaurantRusherConfig.showArrows,
+        "/" + RestaurantRusherClient.MOD_ID + " turns arrows off");
+    expect(nothingDrawn(context), "nothing drawn with arrows off");
+    typeCommand(context, RestaurantRusherClient.MOD_ID);
+    context.waitTicks(3);
+    expect(
+        RestaurantRusherConfig.showArrows,
+        "/" + RestaurantRusherClient.MOD_ID + " turns arrows back on");
+    expect(!frame(context).isEmpty(), "markers back on");
+  }
+
+  private static void checkConfigCommand(ClientGameTestContext context) {
+    typeCommand(context, RestaurantRusherClient.MOD_ID + " config");
+    context.waitTicks(5);
+    String screen =
+        context.computeOnClient(
+            mc -> mc.gui.screen() == null ? "no screen" : mc.gui.screen().getClass().getName());
+    context.takeScreenshot(RestaurantRusherClient.MOD_ID + "_06_config");
+    expect(
+        screen.startsWith("org.polyfrost."),
+        "/" + RestaurantRusherClient.MOD_ID + " config opens OneConfig: " + screen);
+    context.runOnClient(mc -> mc.gui.setScreen(null));
+    context.waitTicks(2);
+  }
+
+  // --- scene ---------------------------------------------------------------------------------
+
+  private static void summonSeat(TestServerContext server, Seat s) {
+    summonIndicator(server, s, "alert", "rr:alert", SEAT_Y, 0.55f);
+    summonIndicator(server, s, "speech", "rr:speech", SEAT_Y, 0);
+    summonIndicator(server, s, "mood", "rr:happy", SEAT_Y - 0.05, 0);
+  }
+
+  private static void summonIndicator(
+      TestServerContext server, Seat s, String part, String model, double y, float scale) {
+    run(
+        server,
+        String.format(
+            Locale.ROOT,
+            "summon minecraft:item_display %s %s %s {Tags:[\"%s_%s\",\"%s\"],"
+                + "item:{id:\"minecraft:paper\",count:1,"
+                + "components:{\"minecraft:item_model\":\"%s\"}},%s}",
+            s.x,
+            y,
+            s.z,
+            s.tag,
+            part,
+            s.tag,
+            model,
+            transformation(scale)));
+  }
+
+  /** The order tag under the mood: {@code #} then the digits, in the server pack's tag glyphs. */
+  private static void summonOrderTag(TestServerContext server, Seat s, int number) {
+    StringBuilder text = new StringBuilder().appendCodePoint(0xE02C);
+    for (char ch : Integer.toString(number).toCharArray()) {
+      text.appendCodePoint(0xE02D + (ch - '0'));
+    }
+    run(
+        server,
+        String.format(
+            Locale.ROOT,
+            "summon minecraft:text_display %s %s %s {Tags:[\"%s_tag\",\"%s\"],text:\"%s\",%s}",
+            s.x,
+            SEAT_Y - 0.05,
+            s.z,
+            s.tag,
+            s.tag,
+            text,
+            transformation(1.7f)));
+  }
+
+  private static void setScale(TestServerContext server, Seat s, String part, float scale) {
+    run(
+        server,
+        "data merge entity @e[tag="
+            + s.tag
+            + "_"
+            + part
+            + ",limit=1] {"
+            + transformation(scale)
+            + "}");
+  }
+
+  private static String transformation(float scale) {
+    return String.format(
+        Locale.ROOT,
+        "transformation:{left_rotation:[0f,0f,0f,1f],right_rotation:[0f,0f,0f,1f],"
+            + "translation:[0f,0f,0f],scale:[%sf,%sf,%sf]}",
+        scale,
+        scale,
+        scale);
+  }
+
+  /** One 1-dish (fries) card #number, in the server pack's glyphs, as the game builds it. */
+  private static Component orderBar(int number, int fillPx) {
+    Style font = Style.EMPTY.withFont(new FontDescription.Resource(OrderBarReader.HUD_LEFT));
+    // Card start (1 dish), then spacers.
+    MutableComponent card = Component.literal("\uE011\uF085\uF082\uF081");
+    // Grey track: 32 px + join + 4 px = 36 px.
+    card.append(
+        Component.literal("\uE01C").withStyle(st -> st.withColor(OrderBarParser.TRACK_COLOUR)));
+    card.append("\uF080");
+    card.append(
+        Component.literal("\uE019").withStyle(st -> st.withColor(OrderBarParser.TRACK_COLOUR)));
+    card.append("\uF085\uF082\uF080");
+    // Green fill: one bar piece per set bit of fillPx, joined.
+    StringBuilder fill = new StringBuilder();
+    for (int bit = 6; bit >= 0; bit--) {
+      if ((fillPx & (1 << bit)) != 0) {
+        if (!fill.isEmpty()) {
+          fill.append('\uF080');
+        }
+        fill.appendCodePoint(0xE017 + bit);
+      }
+    }
+    card.append(
+        Component.literal(fill.toString()).withStyle(st -> st.withColor(Urgency.GREEN.rgb)));
+    // Spacers, "#", the digits, spacers, then the fries glyph (U+E048).
+    StringBuilder digits = new StringBuilder("\uF085\uF080\uE021");
+    for (char ch : Integer.toString(number).toCharArray()) {
+      digits.appendCodePoint(0xE022 + (ch - '0'));
+    }
+    digits.append("\uF083\uF082\uF081\uE048\uF003\uF002");
+    card.append(digits.toString());
+    return Component.literal("\uF003")
+        .withStyle(font.withColor(0xFFFFFF))
+        .append(card)
+        .append("\uF085\uF083\uF082\uF081");
+  }
+
+  // --- helpers -------------------------------------------------------------------------------
+
+  private static void run(TestServerContext server, String command) {
+    LOGGER.info("/{}", command);
+    server.runCommand(command);
+  }
+
+  private static TrackerSnapshot snapshot(ClientGameTestContext context) {
+    return context.computeOnClient(mc -> RestaurantRusherClient.tracker().snapshot());
+  }
+
+  /** Markers from a frame drawn after this call (wait a couple of ticks so one is rendered). */
+  private static List<ArrowHud.Drawn> frame(ClientGameTestContext context) {
+    context.waitTicks(2);
+    List<ArrowHud.Drawn> frame = context.computeOnClient(mc -> ArrowHud.INSTANCE.lastFrame());
+    LOGGER.info("frame: {}", frame);
+    return frame;
+  }
+
+  /** Either the element did not run (vanilla skips it under F1) or it ran and drew nothing. */
+  private static boolean nothingDrawn(ClientGameTestContext context) {
+    long before = context.computeOnClient(mc -> ArrowHud.INSTANCE.calls());
+    context.waitTicks(3);
+    long after = context.computeOnClient(mc -> ArrowHud.INSTANCE.calls());
+    List<ArrowHud.Drawn> frame = context.computeOnClient(mc -> ArrowHud.INSTANCE.lastFrame());
+    LOGGER.info("calls {} -> {}, frame: {}", before, after, frame);
+    return after == before || frame.isEmpty();
+  }
+
+  private static void typeCommand(ClientGameTestContext context, String command) {
+    context.getInput().pressKey(options -> options.keyChat);
+    context.waitTicks(2);
+    context.getInput().typeChars("/" + command);
+    context.getInput().pressKey(InputConstants.KEY_RETURN);
+    context.waitTicks(3);
+  }
+
+  private static void expect(boolean ok, String what) {
+    if (!ok) {
+      throw new AssertionError(what);
+    }
+    LOGGER.info("ok: {}", what);
+  }
+}

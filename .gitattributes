@@ -1,0 +1,7 @@
+# Line endings: LF in the repository, CRLF only for Windows batch files.
+* text=auto
+gradlew text eol=lf
+*.bat text eol=crlf
+
+*.jar binary
+*.png binary

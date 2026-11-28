@@ -1,0 +1,38 @@
+# Gradle
+.gradle/
+build/
+
+# Minecraft run directories
+run/
+
+# IntelliJ
+.idea/
+*.iml
+*.ipr
+*.iws
+out/
+
+# Eclipse / VS Code
+.classpath
+.project
+.settings/
+bin/
+.vscode/
+
+# Kotlin
+.kotlin/
+
+# Build and crash artifacts
+*.class
+*.log
+*.jar
+!gradle/wrapper/gradle-wrapper.jar
+hs_err_pid*
+replay_pid*
+
+# macOS
+.DS_Store
+
+# Agents
+.claude/
+CLAUDE.md

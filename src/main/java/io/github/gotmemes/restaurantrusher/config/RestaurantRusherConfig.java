@@ -1,0 +1,212 @@
+package io.github.gotmemes.restaurantrusher.config;
+
+import io.github.gotmemes.restaurantrusher.RestaurantRusherClient;
+import io.github.gotmemes.restaurantrusher.util.Messages;
+import org.polyfrost.compose.render.PolyColor;
+import org.polyfrost.oneconfig.api.config.v1.Config;
+import org.polyfrost.oneconfig.api.config.v1.Property;
+import org.polyfrost.oneconfig.api.config.v1.Tree;
+import org.polyfrost.oneconfig.api.config.v1.annotations.Color;
+import org.polyfrost.oneconfig.api.config.v1.annotations.Dropdown;
+import org.polyfrost.oneconfig.api.config.v1.annotations.Keybind;
+import org.polyfrost.oneconfig.api.config.v1.annotations.Slider;
+import org.polyfrost.oneconfig.api.config.v1.annotations.Switch;
+import org.polyfrost.oneconfig.api.ui.v1.keybind.KeybindHelper;
+import org.polyfrost.oneconfig.api.ui.v1.keybind.KeybindManager;
+import org.polyfrost.oneconfig.api.ui.v1.keybind.OneConfigKeybind;
+
+/** OneConfig page. {@code INSTANCE} is declared after the option fields so they are set first. */
+public final class RestaurantRusherConfig extends Config {
+
+  public static final String GENERAL = "General";
+  public static final String LABELS = "Label Style";
+
+  // Not named "enabled": that clashed with a base-class field in OneConfig v0.
+  @Switch(
+      title = "Show Customer Arrows",
+      category = GENERAL,
+      subcategory = "Arrows",
+      description = "Arrows at the screen edge pointing at every waiting customer.")
+  public static boolean showArrows = true;
+
+  @Switch(
+      title = "Label Customers On Screen",
+      category = GENERAL,
+      subcategory = "Arrows",
+      description = "Customers you can see get their label over the seat instead of an edge arrow.")
+  public static boolean showOnScreenLabels = true;
+
+  @Switch(
+      title = "Show Seconds Left On Orders",
+      category = GENERAL,
+      subcategory = "Arrows",
+      description =
+          "#7 41s instead of #7 once an order is taken. Estimated from how fast its card"
+              + " drains (about ±2 s).")
+  public static boolean showOrderSeconds = true;
+
+  @Slider(
+      title = "Arrow Size",
+      min = 0.5f,
+      max = 2f,
+      step = 0.1f,
+      category = GENERAL,
+      subcategory = "Arrows")
+  public static float arrowScale = 1f;
+
+  @Slider(
+      title = "Edge Margin (px)",
+      min = 4,
+      max = 40,
+      step = 1,
+      category = GENERAL,
+      subcategory = "Arrows")
+  public static int edgeMargin = 12;
+
+  @Dropdown(
+      title = "Arrow Style",
+      options = {"Smooth", "Pixel"},
+      category = GENERAL,
+      subcategory = "Arrows",
+      description =
+          "Smooth: an anti-aliased arrow that takes the label's shadow or outline."
+              + " Pixel: the original sprite.")
+  public static ArrowStyle arrowStyle = ArrowStyle.SMOOTH;
+
+  @Slider(
+      title = "Arrow Smoothing (ms)",
+      min = 0,
+      max = 200,
+      step = 10,
+      category = GENERAL,
+      subcategory = "Arrows",
+      description = "How long an arrow takes to glide to a new spot on the edge. 0 = no smoothing.")
+  public static int arrowSmoothing = 80;
+
+  // Unbound by default: Restaurant Rush uses WASD and 1–5, and other keys aren't known to be free.
+  @Keybind(title = "Toggle Customer Arrows", category = GENERAL, subcategory = "Arrows")
+  public static OneConfigKeybind toggleKey =
+      KeybindHelper.builder()
+          .name("Toggle Customer Arrows")
+          .category(RestaurantRusherClient.MOD_NAME)
+          .action((Runnable) RestaurantRusherConfig::toggleArrows)
+          .register();
+
+  // --- Label Style: the arrow labels and the labels over seats. They move with the customers, so
+  // they can't be styled in the HUD editor like the customer list; these mirror its text options.
+
+  @Dropdown(
+      title = "Font",
+      options = {"Minecraft", "Poppins"},
+      category = GENERAL,
+      subcategory = LABELS)
+  public static LabelFont labelFont = LabelFont.MINECRAFT;
+
+  @Dropdown(
+      title = "Text Effect",
+      options = {"None", "Shadow", "Outline"},
+      category = GENERAL,
+      subcategory = LABELS,
+      description =
+          "Drawn behind the text and the smooth arrow. Outline is OneConfig's full shadow.")
+  public static TextEffect labelEffect = TextEffect.SHADOW;
+
+  @Color(title = "Shadow / Outline Colour", category = GENERAL, subcategory = LABELS)
+  public static PolyColor labelEffectColor = new PolyColor(0xFF000000);
+
+  @Switch(title = "Bold Text", category = GENERAL, subcategory = LABELS)
+  public static boolean labelBold = false;
+
+  @Slider(
+      title = "Label Size",
+      min = 0.5f,
+      max = 2f,
+      step = 0.1f,
+      category = GENERAL,
+      subcategory = LABELS)
+  public static float labelScale = 1f;
+
+  @Switch(title = "Label Background", category = GENERAL, subcategory = LABELS)
+  public static boolean labelBackground = true;
+
+  @Color(title = "Background Colour", category = GENERAL, subcategory = LABELS)
+  public static PolyColor labelBackgroundColor = new PolyColor(0x90000000);
+
+  @Slider(
+      title = "Corner Radius (px)",
+      min = 0,
+      max = 6,
+      step = 1,
+      category = GENERAL,
+      subcategory = LABELS)
+  public static int labelRadius = 2;
+
+  // --- Customer List: its position and text style are in the HUD editor.
+
+  @Switch(
+      title = "Show Customer List HUD",
+      category = GENERAL,
+      subcategory = "Customer List",
+      description =
+          "A movable list of every waiting customer, most urgent first."
+              + " Place it in the HUD editor.")
+  public static boolean showCustomerList = true;
+
+  public static final RestaurantRusherConfig INSTANCE = new RestaurantRusherConfig();
+
+  private RestaurantRusherConfig() {
+    super(
+        RestaurantRusherClient.MOD_ID + ".json",
+        null,
+        RestaurantRusherClient.MOD_NAME,
+        Category.UTILITY);
+    for (String option :
+        new String[] {
+          "showOnScreenLabels",
+          "showOrderSeconds",
+          "arrowScale",
+          "edgeMargin",
+          "arrowStyle",
+          "arrowSmoothing",
+          "labelFont",
+          "labelEffect",
+          "labelEffectColor",
+          "labelBold",
+          "labelScale",
+          "labelBackground",
+          "labelBackgroundColor",
+          "labelRadius"
+        }) {
+      addDependency(option, "showArrows");
+    }
+    addDependency("labelBackgroundColor", "labelBackground");
+    addDependency("labelRadius", "labelBackground");
+    hideIf("labelEffectColor", () -> labelEffect == TextEffect.NONE);
+  }
+
+  /**
+   * The bind was registered (field initializer) while still unbound, so OneConfig's hidden vanilla
+   * Controls mirror was created with no key. Loading the saved key writes it into the bind but not
+   * into that mirror, and the first screen Minecraft opens runs OneConfig's reconcile, which sees
+   * an unbound mirror, clears the bind and saves it. Push the loaded key to the mirror now, before
+   * any screen opens (seen on OneConfig 1.9.5).
+   */
+  @Override
+  protected void onInitialized(Tree tree) {
+    KeybindManager.refreshMinecraftBinding(toggleKey);
+  }
+
+  /** Flips the arrows switch through its property (so an open GUI follows), saves, and reports. */
+  public static void toggleArrows() {
+    boolean on = !showArrows;
+    Tree tree = INSTANCE.getTree();
+    Property<?> property = tree != null ? tree.getProp("showArrows") : null;
+    if (property != null) {
+      property.setAs(on);
+    } else {
+      showArrows = on;
+    }
+    INSTANCE.save();
+    Messages.toggled(on);
+  }
+}
