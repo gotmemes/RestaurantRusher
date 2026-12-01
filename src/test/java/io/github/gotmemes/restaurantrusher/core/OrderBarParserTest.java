@@ -1,6 +1,7 @@
 package io.github.gotmemes.restaurantrusher.core;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.github.gotmemes.restaurantrusher.CodePoints;
@@ -97,5 +98,43 @@ class OrderBarParserTest {
   @Test
   void textWithoutCardsGivesNothing() {
     assertEquals(List.of(), OrderBarParser.parse("RESTAURANT RUSH - OUT NOW!"));
+  }
+
+  /**
+   * A Boardwalk Pizza card built from its glyphs: 3 dishes, a 106 px track, gelato and pizza
+   * glyphs. Plain text, so track and fill are told apart by structure.
+   */
+  @Test
+  void threeDishPizzaCard() {
+    String text =
+        CodePoints.of(
+            0xE013, // card with 3 dishes
+            0xE01D, 0xF080, 0xE01C, 0xF080, 0xE01A, 0xF080, 0xE018, // track 64 + 32 + 8 + 2
+            ' ', 0xE01C, 0xF080, 0xE018, // fill 32 + 2
+            0xE021, 0xE027, 0xE024, // #52
+            0xE0F3, 0xE09D, 0xE09B); // vanilla gelato, pepperoni+mushroom+onion, pepperoni+onion
+    List<OrderCard> cards = OrderBarParser.parse(text);
+    assertEquals(1, cards.size());
+    OrderCard c = cards.get(0);
+    assertEquals(52, c.number());
+    assertEquals(
+        List.of(
+            Dish.VANILLA_GELATO, Dish.PIZZA_PEPPERONI_MUSHROOM_ONION, Dish.PIZZA_PEPPERONI_ONION),
+        c.dishes());
+    assertEquals(106, c.trackPx());
+    assertEquals(34, c.fillPx());
+    assertEquals(80 + 128 + 115, c.defaultFullSeconds(), 1e-9);
+  }
+
+  @Test
+  void everyPizzaAndGelatoGlyphIsADish() {
+    for (int cp = 0xE097; cp <= 0xE09D; cp++) {
+      assertTrue(Dish.fromGlyph(cp).name().startsWith("PIZZA_"), Integer.toHexString(cp));
+    }
+    for (int cp = 0xE0F3; cp <= 0xE0F5; cp++) {
+      assertTrue(Dish.fromGlyph(cp).name().endsWith("_GELATO"), Integer.toHexString(cp));
+    }
+    // Pizza ingredient icons are not dishes.
+    assertNull(Dish.fromGlyph(0xE09E));
   }
 }
