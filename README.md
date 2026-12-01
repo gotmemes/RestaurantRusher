@@ -1,6 +1,7 @@
 # Restaurant Rusher
 
-A client-side Fabric mod for Mineplex's Restaurant Rush (Minecraft 26.3).
+A client-side only Fabric mod for Mineplex's Restaurant Rush (Minecraft 26.3)
+that provides a helper HUD in tracking orders and customers.
 
 - Arrows at the screen edge point at every seated customer.
   - Before the order is taken, an arrow shows the seconds left to take it.
@@ -8,7 +9,11 @@ A client-side Fabric mod for Mineplex's Restaurant Rush (Minecraft 26.3).
 - Customers on screen get the same label over their seat.
 - A movable HUD lists all of them.
 
-The mod only reads what the client already sees. It sends nothing to the server.
+Open the settings through OneConfig or with `/restaurantrusher config`. Move the customer list in
+the OneConfig HUD editor. `/restaurantrusher` turns the arrows on and off. So does the "Toggle
+Customer Arrows" key, which has no default key.
+
+[ko-fi](https://ko-fi.com/gotmemes)
 
 ## Installing
 
@@ -18,11 +23,6 @@ Put the jar in your `mods` folder along with:
 - [Fabric Language Kotlin](https://modrinth.com/mod/fabric-language-kotlin)
 - [OneConfig](https://polyfrost.org/projects/oneconfig/) 1.9.5 or newer
 
-Open the settings through OneConfig or with `/restaurantrusher config`. Move the customer list in
-the OneConfig HUD editor. `/restaurantrusher` turns the arrows on and off. So does the "Toggle
-Customer Arrows" key, which has no key until you set one, because Restaurant Rush already uses WASD
-and 1–5.
-
 ## Building
 
 ```
@@ -30,18 +30,7 @@ and 1–5.
 ./gradlew format  # format the Java sources (Google Java Style)
 ```
 
-The Java sources follow the Google Java Style Guide, and `build` fails on unformatted Java, so run
-`format` before you commit. The Kotlin HUD follows Google's Android Kotlin style guide.
-
-Gradle has to run on **Java 25**. You don't have to set this up yourself, and `JAVA_HOME` can point
-at any JDK:
-
-1. Gradle uses an installed JDK 25 from the usual install locations.
-2. If your JDK 25 is somewhere else, set the `JDK25_HOME` environment variable to its folder.
-3. If it finds none, Gradle downloads one into `~/.gradle/jdks` the first time you build.
-
-To force a specific JDK, add `org.gradle.java.home=/path/to/jdk-25` to your own
-`~/.gradle/gradle.properties`. Don't add it to the project's file.
+Gradle has to run on **Java 25**. This project can set it up automatically if not already installed.
 
 ## Testing
 
@@ -50,10 +39,7 @@ To force a specific JDK, add `org.gradle.java.home=/path/to/jdk-25` to your own
 ./gradlew runClientGameTest [-Pbackend=vulkan]   # starts a real client, about a minute
 ```
 
-- **Replay tests** check the customer tracker against recorded Restaurant Rush rounds. The
-  recordings aren't part of this repository, so the replay tests skip themselves when the
-  recordings aren't there. If you have them, put the folder at `../rr-data` or set `RR_DATA_DIR`
-  (or `-Prr_data_dir=...`).
+- **Replay tests** check the customer tracker against recorded Restaurant Rush rounds. 
 - **Game test** screenshots go to `build/run/clientGameTest/screenshots/`.
 
 ## License
