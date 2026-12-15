@@ -13,6 +13,7 @@ import io.github.gotmemes.restaurantrusher.core.OrderBarParser;
 import io.github.gotmemes.restaurantrusher.core.Phase;
 import io.github.gotmemes.restaurantrusher.core.TrackerSnapshot;
 import io.github.gotmemes.restaurantrusher.core.Urgency;
+import io.github.gotmemes.restaurantrusher.game.ChefLocator;
 import io.github.gotmemes.restaurantrusher.game.IndicatorScanner;
 import io.github.gotmemes.restaurantrusher.game.OrderBarReader;
 import io.github.gotmemes.restaurantrusher.render.ArrowHud;
@@ -36,14 +37,20 @@ import org.slf4j.LoggerFactory;
  * End-to-end in a real client: Restaurant Rush-style seat indicators, toggled by scale (seats A and
  * C as the December 2026 {@code text_display} glyphs, seat B as the older paper {@code
  * item_display}s with {@code rr:} item models), an order boss bar in font {@code rr:hud_left}, and
- * the completion chat. The player stands in for the overhead camera: spectator mode, pitch 62
- * looking +z, like the Diner camera.
+ * the completion chat.
+ *
+ * <p>Third person first, as Mineplex builds it: an overhead camera rig ({@code item_display}, pitch
+ * 62 looking +z) that the player spectates, and a chef root (the rig's id + 1, with 7 parts) 8
+ * blocks below and 4.25 ahead.
  *
  * <ul>
  *   <li>Seat A, 10 blocks behind: below the screen, in front of the camera plane → bottom arrow.
  *   <li>Seat B, ahead: on screen → a label over it.
  *   <li>Seat C, 25 blocks behind: behind the camera plane → still a bottom arrow.
  * </ul>
+ *
+ * <p>Then first person: the player stops spectating, so the camera is the player, and the arrows
+ * sit on a ring around the crosshair pointing the way to turn, whatever the pitch.
  *
  * <p>Assertions read the tracker snapshot and the markers {@link ArrowHud} drew in the last frame;
  * the screenshots are for judging the look.
@@ -75,6 +82,13 @@ public final class RestaurantRusherClientGameTest implements FabricClientGameTes
       run(server, String.format(Locale.ROOT, "tp @a %s %d %s 0 62", EYE_X, FEET_Y, EYE_Z));
       singleplayer.getConnection().waitForChunksRender();
       context.waitTicks(20);
+      summonRig(server);
+      context.waitTicks(5);
+      run(server, "spectate @e[tag=rr_rig,limit=1] @a[limit=1]");
+      context.waitTicks(5);
+      expect(
+          context.computeOnClient(mc -> ChefLocator.ownChef(mc) != null),
+          "the camera is on the rig and the chef root is found");
 
       summonSeat(server, A, true);
       summonSeat(server, B, false);
@@ -136,6 +150,7 @@ public final class RestaurantRusherClientGameTest implements FabricClientGameTes
       expect(
           afterServe.customers().size() == 2, "served customer is gone: " + afterServe.customers());
 
+      checkFirstPerson(context, server);
       checkHiddenUnderF1(context);
       checkCommandToggle(context);
       checkConfigCommand(context);
@@ -176,6 +191,56 @@ public final class RestaurantRusherClientGameTest implements FabricClientGameTes
         .filter(c -> Math.abs(c.z() - s.z) < 0.3 && Math.abs(c.x() - s.x) < 0.3)
         .findFirst()
         .orElseThrow(() -> new AssertionError(s.tag + " missing: " + snap.customers()));
+  }
+
+  /**
+   * First person: the camera is the player. Seat B (south) and seat C (north) are off screen to
+   * either side while facing west, so each gets a ring arrow at the ring's radius, B's on the left
+   * and C's on the right, also looking straight up. Looking almost straight down, B (5.7 blocks
+   * away, 8.6 below) comes into view and gets its seat label; C stays on the right.
+   */
+  private static void checkFirstPerson(ClientGameTestContext context, TestServerContext server) {
+    run(server, "execute as @a run spectate");
+    for (int pitch : new int[] {30, -80, 85}) {
+      run(server, String.format(Locale.ROOT, "tp @a %s %d %s 90 %d", EYE_X, FEET_Y, EYE_Z, pitch));
+      context.waitTicks(10);
+      expect(
+          context.computeOnClient(mc -> mc.getCameraEntity() == mc.player),
+          "the camera is the player");
+      List<ArrowHud.Drawn> frame = frame(context);
+      context.takeScreenshot(RestaurantRusherClient.MOD_ID + "_08_first_person_pitch_" + pitch);
+      expect(
+          context.computeOnClient(mc -> ArrowHud.INSTANCE.lastFrameRing()),
+          "first person draws the ring");
+      float cx = context.computeOnClient(mc -> mc.getWindow().getGuiScaledWidth() / 2f);
+      float cy = context.computeOnClient(mc -> mc.getWindow().getGuiScaledHeight() / 2f);
+      int ring = RestaurantRusherConfig.ringRadius;
+      expect(frame.size() == 2, "two markers at pitch " + pitch + ": " + frame);
+      TrackerSnapshot snap = snapshot(context);
+      int b = seat(snap, B).seatId();
+      int c = seat(snap, C).seatId();
+      expect(
+          frame.stream().anyMatch(d -> d.seatId() == c && !d.onScreen()),
+          "seat C (25 blocks north) is off screen at pitch " + pitch + ": " + frame);
+      expect(
+          pitch == 85 || frame.stream().noneMatch(ArrowHud.Drawn::onScreen),
+          "both off screen at pitch " + pitch + ": " + frame);
+      for (ArrowHud.Drawn d : frame) {
+        if (d.onScreen()) {
+          continue;
+        }
+        expect(
+            Math.abs(Math.hypot(d.x() - cx, d.y() - cy) - ring) < 2,
+            "on the ring (radius " + ring + " around " + cx + ", " + cy + "): " + d);
+        if (d.seatId() == b) {
+          expect(
+              d.x() < cx - ring * 0.7f, "seat B (south) on the left at pitch " + pitch + ": " + d);
+        } else if (d.seatId() == c) {
+          expect(
+              d.x() > cx + ring * 0.7f, "seat C (north) on the right at pitch " + pitch + ": " + d);
+        }
+      }
+    }
   }
 
   private static void checkOrdered(ClientGameTestContext context) {
@@ -284,6 +349,36 @@ public final class RestaurantRusherClientGameTest implements FabricClientGameTes
   }
 
   // --- scene ---------------------------------------------------------------------------------
+
+  /**
+   * The overhead camera rig, then the chef root with its 7 parts: one entity apart, as Mineplex
+   * spawns them ({@link ChefLocator} looks for the rig's id + 1). The rig looks +z at pitch 62, so
+   * the chef 8 blocks below and 4.25 ahead sits at the screen centre.
+   */
+  private static void summonRig(TestServerContext server) {
+    double eyeY = FEET_Y + 1.62;
+    run(
+        server,
+        String.format(
+            Locale.ROOT,
+            "summon minecraft:item_display %s %s %s {Tags:[\"rr_rig\"],Rotation:[0f,62f]}",
+            EYE_X,
+            eyeY,
+            EYE_Z));
+    StringBuilder parts = new StringBuilder();
+    for (int i = 0; i < 7; i++) {
+      parts.append(i == 0 ? "" : ",").append("{id:\"minecraft:item_display\"}");
+    }
+    run(
+        server,
+        String.format(
+            Locale.ROOT,
+            "summon minecraft:item_display %s %s %s {Tags:[\"rr_chef\"],Passengers:[%s]}",
+            EYE_X,
+            eyeY - 8,
+            EYE_Z + 4.25,
+            parts));
+  }
 
   /** A seat's alert, bubble and mood: text-display glyphs ({@code glyph}) or item models. */
   private static void summonSeat(TestServerContext server, Seat s, boolean glyph) {

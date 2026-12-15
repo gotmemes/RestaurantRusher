@@ -20,6 +20,7 @@ public final class RestaurantRusherConfig extends Config {
 
   public static final String GENERAL = "General";
   public static final String LABELS = "Label Style";
+  public static final String FIRST_PERSON = "First Person";
 
   // Not named "enabled": that clashed with a base-class field in OneConfig v0.
   @Switch(
@@ -91,6 +92,30 @@ public final class RestaurantRusherConfig extends Config {
           .category(RestaurantRusherClient.MOD_NAME)
           .action((Runnable) RestaurantRusherConfig::toggleArrows)
           .register();
+
+  // --- First Person: Mineplex's first-person preference puts the camera on your own player, so
+  // the arrows point from the crosshair on a ring instead of from your chef to the screen edge.
+
+  @Slider(
+      title = "Ring Radius (px)",
+      min = 30,
+      max = 120,
+      step = 2,
+      category = GENERAL,
+      subcategory = FIRST_PERSON,
+      description =
+          "In first person, customers you can't see get an arrow on a ring this far around the"
+              + " crosshair: top = ahead, bottom = behind you.")
+  public static int ringRadius = 56;
+
+  @Switch(
+      title = "Scale Labels By Distance",
+      category = GENERAL,
+      subcategory = FIRST_PERSON,
+      description =
+          "In first person, labels over the customers you can see shrink with distance, so the"
+              + " nearest ones stand out.")
+  public static boolean scaleLabelsByDistance = true;
 
   // --- Label Style: the arrow labels and the labels over seats. They move with the customers, so
   // they can't be styled in the HUD editor like the customer list; these mirror its text options.
@@ -175,7 +200,9 @@ public final class RestaurantRusherConfig extends Config {
           "labelScale",
           "labelBackground",
           "labelBackgroundColor",
-          "labelRadius"
+          "labelRadius",
+          "ringRadius",
+          "scaleLabelsByDistance"
         }) {
       addDependency(option, "showArrows");
     }
