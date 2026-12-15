@@ -34,6 +34,15 @@ class CustomerTrackerTest {
     int tagNumber = -1;
     boolean present = true;
 
+    /**
+     * Since Mineplex's December 2026 update the alert, bubble and mood are text-display glyphs,
+     * shown at fixed scales; before it they were item models.
+     */
+    boolean glyph;
+
+    /** The alert's scale when shown, as a glyph (the game's is 0.55). */
+    double alertScale = 0.55;
+
     SeatEntities(int base, double x, double z) {
       this.alert = base;
       this.speech = base + 1;
@@ -48,15 +57,32 @@ class CustomerTrackerTest {
       if (!present) {
         return;
       }
-      out.add(new Indicator(alert, IndicatorKind.ALERT, x, -57.43, z, alertShown));
-      out.add(new Indicator(speech, IndicatorKind.SPEECH, x, -57.43, z, speechShown));
-      out.add(new Indicator(mood, IndicatorKind.MOOD_HAPPY, x, -57.38, z, moodShown));
+      out.add(indicator(alert, IndicatorKind.ALERT, -57.43, alertShown, alertScale));
+      out.add(indicator(speech, IndicatorKind.SPEECH, -57.43, speechShown, 0.75));
+      out.add(indicator(mood, IndicatorKind.MOOD_HAPPY, -57.38, moodShown, 0.26));
       if (servedExists) {
-        out.add(new Indicator(served, IndicatorKind.SERVED_TEXT, x, -57.38, z, true));
+        out.add(new Indicator(served, IndicatorKind.SERVED_TEXT, x, -57.38, z, true, -1, glyph, 1));
       }
       if (tagNumber >= 0) {
-        out.add(new Indicator(tag, IndicatorKind.ORDER_TAG, x, -57.38, z, moodShown, tagNumber));
+        out.add(
+            new Indicator(
+                tag,
+                IndicatorKind.ORDER_TAG,
+                x,
+                -57.38,
+                z,
+                moodShown,
+                tagNumber,
+                glyph,
+                moodShown ? 1.7 : 0));
       }
+    }
+
+    private Indicator indicator(
+        int id, IndicatorKind kind, double y, boolean shown, double glyphScale) {
+      return glyph
+          ? new Indicator(id, kind, x, y, z, shown, -1, true, shown ? glyphScale : 0)
+          : new Indicator(id, kind, x, y, z, shown);
     }
 
     /** The customer orders: the bubble hides, the mood and (if set) the tag show. */
@@ -399,6 +425,53 @@ class CustomerTrackerTest {
     assertEquals(1, eventsOf(TrackerEvent.Type.EXPIRED).get(0).number());
     assertEquals(b.x, eventsOf(TrackerEvent.Type.EXPIRED).get(0).x());
     assertTrue(eventsOf(TrackerEvent.Type.NUMBER_FIXED).isEmpty());
+  }
+
+  /** The December 2026 glyph indicators go through the same life cycle as the item ones. */
+  @Test
+  void glyphSeatIsNumberedAndServed() {
+    SeatEntities s = new SeatEntities(100, -29.63, -17.5);
+    s.glyph = true;
+    world.add(s);
+    s.alertShown = true;
+    tick(31.89);
+    assertEquals(Phase.WAITING, only().phase());
+    assertEquals("30s", Labels.label(only(), 31.89, true));
+    s.alertShown = false;
+    s.speechShown = true;
+    tick(32.08);
+    assertEquals(Phase.ORDERING, only().phase());
+    bar.add(card(1, 35));
+    s.order(1);
+    tick(34.74);
+    CustomerView c = only();
+    assertEquals(Phase.ORDERED, c.phase());
+    assertEquals(1, c.number());
+    s.servedExists = true;
+    tick(103.04);
+    assertTrue(tracker.snapshot().customers().isEmpty());
+    assertTrue(
+        events.stream().anyMatch(e -> e.type() == TrackerEvent.Type.SERVED && e.number() == 1));
+  }
+
+  /**
+   * A lone glyph could be any Mineplex game's: without a round banner or an order bar, only one
+   * shown at its Restaurant Rush scale makes the snapshot active.
+   */
+  @Test
+  void glyphsAloneNeedTheirScale() {
+    tracker.leaveWorld();
+    SeatEntities s = new SeatEntities(100, -29.63, -17.5);
+    s.glyph = true;
+    s.alertScale = 1.0; // another game's hologram using the same code point
+    world.add(s);
+    s.alertShown = true;
+    tick(10);
+    assertFalse(tracker.snapshot().active(), "a glyph at another scale");
+    s.alertScale = 0.55;
+    tick(10.05);
+    assertTrue(tracker.snapshot().active(), "the alert at its own scale");
+    assertEquals(Phase.WAITING, only().phase());
   }
 
   @Test

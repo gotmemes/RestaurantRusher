@@ -18,20 +18,23 @@ import java.util.regex.Pattern;
  * the order boss bar and chat. Pure Java: the game layer feeds it once per client tick, and the
  * replay tests feed it from packet recordings.
  *
- * <p>How the game shows a customer (verified on 11 recordings):
+ * <p>How the game shows a customer (verified on 14 recordings). The indicators were {@code rr:}
+ * item models until Mineplex's December 2026 update and are {@code text_display} glyphs since
+ * ({@link IndicatorKind}); the life cycle is the same:
  *
  * <ol>
- *   <li>The customer sits; indicator entities appear over the seat. {@code rr:alert} shows: the
- *       order must be taken within exactly 30.00 s, or the customer leaves (a failed order, with no
- *       chat message).
- *   <li>A chef takes the order: the alert hides and {@code rr:speech} shows in the same tick. The
- *       order's card timer starts then (172 of 173 cards, ±0.05 s), so this time anchors the card's
- *       {@link DrainEstimator}.
- *   <li>2.6–3.2 s later the bubble hides and the mood icon shows, and with it the order tag under
- *       it ({@link IndicatorKind#ORDER_TAG}, {@code #N} in tag glyphs). The tag is the seat's
- *       number. At the same moment a new card {@code #N} appears on the order bar; when no tag is
- *       read, the seat whose mood just showed takes the new card's number (order numbers count
- *       orders placed), or else the next number.
+ *   <li>The customer sits; indicator entities appear over the seat. The alert shows: the order must
+ *       be taken within exactly 30.00 s, or the customer leaves (a failed order, with no chat
+ *       message).
+ *   <li>A chef takes the order: the alert hides and the bubble shows in the same tick. The order's
+ *       card timer starts then (172 of 173 cards, ±0.05 s), so this time anchors the card's {@link
+ *       DrainEstimator}.
+ *   <li>2.6–3.2 s later the bubble hides and the mood icon shows (one entity, its model or glyph
+ *       swapped as the order ages), and with it the order tag under it ({@link
+ *       IndicatorKind#ORDER_TAG}, {@code #N} in tag glyphs). The tag is the seat's number. At the
+ *       same moment a new card {@code #N} appears on the order bar; when no tag is read, the seat
+ *       whose mood just showed takes the new card's number (order numbers count orders placed), or
+ *       else the next number.
  *   <li>Served: a {@code +Ns} text shows and chat says {@code Order #N completed}; or the card runs
  *       out and chat says {@code Order #N expired}. The indicators are removed shortly after.
  * </ol>
@@ -248,9 +251,10 @@ public final class CustomerTracker {
       roundOver = false;
     }
     barWasPresent = barPresent;
-    // Seat indicators with rr: models only exist in a Restaurant Rush round, so they count too:
-    // Mineplex may change worlds after the round banner, which clears roundStarted.
-    boolean active = !roundOver && (roundStarted || barPresent || !seats.isEmpty());
+    // Seats count too: Mineplex may change worlds after the round banner, which clears
+    // roundStarted, and the first customers sit a few seconds before the first card. But only seats
+    // that are clearly Restaurant Rush's: a lone glyph could be any game's.
+    boolean active = !roundOver && (roundStarted || barPresent || anyRestaurantRushSeat());
     snapshot = buildSnapshot(now, active);
   }
 
@@ -264,14 +268,14 @@ public final class CustomerTracker {
     // Item indicators first: they define seats, and the served text only joins an existing one.
     for (int pass = 0; pass < 2; pass++) {
       for (Indicator ind : indicators) {
-        if (ind.kind().isItem() != (pass == 0)) {
+        if (ind.kind().definesSeat() != (pass == 0)) {
           continue;
         }
         Seat s = byEntity.get(ind.entityId());
         if (s == null) {
           s = nearestOpenSeat(ind.x(), ind.z());
           if (s == null) {
-            if (!ind.kind().isItem()) {
+            if (!ind.kind().definesSeat()) {
               continue;
             }
             s = new Seat(nextSeatId++, ind, now, !warm);
@@ -298,6 +302,15 @@ public final class CustomerTracker {
         removed(s, now);
       }
     }
+  }
+
+  private boolean anyRestaurantRushSeat() {
+    for (Seat s : seats) {
+      if (!s.ended && s.restaurantRush) {
+        return true;
+      }
+    }
+    return false;
   }
 
   private Seat nearestOpenSeat(double x, double z) {
@@ -671,6 +684,12 @@ public final class CustomerTracker {
     boolean ended;
     boolean servedByText;
     boolean chatMatched;
+
+    /**
+     * One of its indicators was unmistakably Restaurant Rush's ({@link Indicator#restaurantRush}).
+     */
+    boolean restaurantRush;
+
     IndicatorKind mood;
 
     // This tick's shown flags.
@@ -696,6 +715,9 @@ public final class CustomerTracker {
     }
 
     void see(Indicator ind) {
+      if (ind.restaurantRush()) {
+        restaurantRush = true;
+      }
       // The tag's text is set while it is still hidden, and kept after it hides on a serve.
       if (ind.kind() == IndicatorKind.ORDER_TAG && ind.number() >= 0) {
         tagNumber = ind.number();

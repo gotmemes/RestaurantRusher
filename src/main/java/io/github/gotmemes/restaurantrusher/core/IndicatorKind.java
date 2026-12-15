@@ -5,17 +5,31 @@ import java.util.regex.Pattern;
 /**
  * The displays over a seat that carry a customer's state. Each spawns as its stage begins, is shown
  * and hidden by scale (0 = hidden), is never respawned, and is removed shortly after it last hides.
+ *
+ * <p>Until Mineplex's December 2026 update the alert, bubble and mood were {@code item_display}s
+ * with {@code rr:} item models. Since then they are {@code text_display}s holding one glyph each
+ * ({@link #fromText}): {@code U+E000} alert, {@code U+E001} bubble, {@code U+E003}–{@code E005}
+ * mood. Both forms are read.
  */
 public enum IndicatorKind {
-  /** {@code rr:alert} (scale 0.55): seated, waiting for a chef to take the order. */
+  /**
+   * {@code rr:alert} or glyph {@code U+E000} (scale 0.55): seated, waiting for a chef to take the
+   * order.
+   */
   ALERT,
-  /** {@code rr:speech} (scale 0.75): the order is being taken (2.6 s for 1 dish, 3.2 s for 2). */
+  /**
+   * {@code rr:speech} or glyph {@code U+E001} (scale 0.75): the order is being taken (2.6 s for 1
+   * dish, 3.2 s for 2).
+   */
   SPEECH,
-  /** {@code rr:happy}: order placed, waiting for food. One entity whose model is swapped. */
+  /**
+   * {@code rr:happy} or glyph {@code U+E003} (scale 0.26): order placed, waiting for food. One
+   * entity whose model (or text) is swapped.
+   */
   MOOD_HAPPY,
-  /** {@code rr:neutral}: about half the order's time left. */
+  /** {@code rr:neutral} or glyph {@code U+E004}: about half the order's time left. */
   MOOD_NEUTRAL,
-  /** {@code rr:angry}: about 15 % left. */
+  /** {@code rr:angry} or glyph {@code U+E005}: about 15 % left. */
   MOOD_ANGRY,
   /** A {@code text_display} reading {@code +17s}: served, the time added to the clock. */
   SERVED_TEXT,
@@ -37,9 +51,30 @@ public enum IndicatorKind {
   /** Longest tag number read, so that it fits in an {@code int}. */
   private static final int TAG_MAX_DIGITS = 9;
 
-  /** True for the item-display kinds, which define a seat; text displays only attach to one. */
-  public boolean isItem() {
+  /** The alert glyph; the bubble is the next code point. */
+  private static final int GLYPH_ALERT = 0xE000;
+
+  private static final int GLYPH_SPEECH = 0xE001;
+
+  /** Happy; neutral and angry follow. */
+  private static final int GLYPH_HAPPY = 0xE003;
+
+  /**
+   * True for the alert, bubble and mood, which define a seat; the tag and the served text only
+   * attach to one.
+   */
+  public boolean definesSeat() {
     return this != SERVED_TEXT && this != ORDER_TAG;
+  }
+
+  /** The scale the game shows this kind's glyph at, or NaN if it has no fixed one. */
+  public double glyphScale() {
+    return switch (this) {
+      case ALERT -> 0.55;
+      case SPEECH -> 0.75;
+      case MOOD_HAPPY, MOOD_NEUTRAL, MOOD_ANGRY -> 0.26;
+      default -> Double.NaN;
+    };
   }
 
   /**
@@ -60,14 +95,32 @@ public enum IndicatorKind {
   }
 
   /**
-   * From a {@code text_display}'s plain text, or {@code null} if it is neither a served marker nor
-   * an order tag.
+   * From a {@code text_display}'s plain text, or {@code null} if it is not an indicator: an order
+   * tag, a served marker, or exactly one alert, bubble or mood glyph. The bubble's dish glyph, the
+   * stations' progress bars and the cooking guide's pointer ({@code U+E002}) are not indicators.
    */
   public static IndicatorKind fromText(String plain) {
+    if (plain == null) {
+      return null;
+    }
     if (orderTagNumber(plain) >= 0) {
       return ORDER_TAG;
     }
-    return plain != null && SERVED.matcher(plain.trim()).matches() ? SERVED_TEXT : null;
+    String s = plain.trim();
+    if (s.length() == 1) {
+      int cp = s.charAt(0);
+      if (cp == GLYPH_ALERT) {
+        return ALERT;
+      }
+      if (cp == GLYPH_SPEECH) {
+        return SPEECH;
+      }
+      if (cp >= GLYPH_HAPPY && cp <= GLYPH_HAPPY + 2) {
+        return values()[MOOD_HAPPY.ordinal() + cp - GLYPH_HAPPY];
+      }
+      return null;
+    }
+    return SERVED.matcher(s).matches() ? SERVED_TEXT : null;
   }
 
   /**
