@@ -204,7 +204,9 @@ class DecemberUpdateReplayTest {
         "rec-20261212-153635.log",
         "rec-20261212-161741.log",
         "rec-20261212-163024.log",
-        "rec-20261212-171049.log"
+        "rec-20261212-171049.log",
+        "rec-20261214-194306.log", // Bakery, into Food Fight
+        "rec-20261214-201925.log" // Bakery, Full House to Food Fight
       })
   void chatOutcomesMatchAndTrackingNeverDrops(String name) throws Exception {
     Path log = recording(name);
