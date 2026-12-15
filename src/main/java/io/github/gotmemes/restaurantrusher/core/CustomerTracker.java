@@ -24,7 +24,9 @@ import java.util.regex.Pattern;
  *   <li>The customer sits; indicator entities appear over the seat. {@code rr:alert} shows: the
  *       order must be taken within exactly 30.00 s, or the customer leaves (a failed order, with no
  *       chat message).
- *   <li>A chef takes the order: the alert hides and {@code rr:speech} shows in the same tick.
+ *   <li>A chef takes the order: the alert hides and {@code rr:speech} shows in the same tick. The
+ *       order's card timer starts then (172 of 173 cards, ±0.05 s), so this time anchors the card's
+ *       {@link DrainEstimator}.
  *   <li>2.6–3.2 s later the bubble hides and the mood icon shows, and with it the order tag under
  *       it ({@link IndicatorKind#ORDER_TAG}, {@code #N} in tag glyphs). The tag is the seat's
  *       number. At the same moment a new card {@code #N} appears on the order bar; when no tag is
@@ -90,6 +92,9 @@ public final class CustomerTracker {
 
   private double patience = Stage.NORMAL.patience;
 
+  /** When the patience last changed: a speech bubble before it no longer anchors its card. */
+  private double patienceChangedAt = Double.NEGATIVE_INFINITY;
+
   /** False until the first update after a reset: what is seen then was already under way. */
   private boolean warm;
 
@@ -147,6 +152,7 @@ public final class CustomerTracker {
     warm = false;
     stage = Stage.NORMAL;
     patience = Stage.NORMAL.patience;
+    patienceChangedAt = Double.NEGATIVE_INFINITY;
     snapshot = new TrackerSnapshot(snapshot.time(), false, List.of());
   }
 
@@ -183,8 +189,12 @@ public final class CustomerTracker {
         stage = announced;
         double was = patience;
         patience = announced.patienceFrom(plain);
+        // Open cards kept their speed at every recorded stage change (patience unchanged); only a
+        // patience change (Food Fight) may change them, so only then is their rate re-measured.
         if (patience != was) {
+          patienceChangedAt = now;
           for (CardDrain d : drains.values()) {
+            d.estimator.stageChanged();
             d.patienceChanged = true;
           }
         }
@@ -230,6 +240,7 @@ public final class CustomerTracker {
     }
     readCards(now, cards);
     assignNumbers(now);
+    anchorCards();
     resolveCompletions(now);
     recent.removeIf(s -> now - s.endedAt > 2 * MATCH_WINDOW);
     warm = true;
@@ -336,6 +347,8 @@ public final class CustomerTracker {
     } else if (s.speechShown) {
       if (s.phase == Phase.SEATED || s.phase == Phase.WAITING) {
         s.phase = Phase.ORDERING;
+        // A bubble already up when the seat was first seen started earlier.
+        s.speechAt = s.createdAt == now ? Double.NaN : now;
       }
     } else if (s.alertShown) {
       if (s.phase == Phase.SEATED) {
@@ -417,16 +430,38 @@ public final class CustomerTracker {
   }
 
   /**
-   * A card has left the bar (served, expired, or the round ended): if it drained {@link
-   * #LEARN_MIN_PX} at normal patience, its rate teaches its dishes' timers.
+   * Tells each numbered seat's card when its timer started. The estimator drops the anchor if the
+   * card's drops don't fit it (a seat matched to the wrong card).
+   */
+  private void anchorCards() {
+    for (Seat s : seats) {
+      if (s.ended || s.number < 0 || !(s.speechAt > patienceChangedAt)) {
+        continue;
+      }
+      CardDrain d = drains.get(s.number);
+      if (d != null) {
+        d.estimator.setStart(s.speechAt);
+      }
+    }
+  }
+
+  /**
+   * A card has left the bar (served, expired, or the round ended): if it drained long enough at
+   * normal patience, its rate teaches its dishes' timers: the anchored rate (exact from the first
+   * drop), else the whole-life rate if it spans {@link #LEARN_MIN_PX}.
    */
   private void learnFrom(CardDrain d) {
-    if (d.patienceChanged
-        || d.patience != Stage.NORMAL.patience
-        || d.estimator.measuredPx() < LEARN_MIN_PX) {
+    if (d.patienceChanged || d.patience != Stage.NORMAL.patience) {
       return;
     }
-    if (timers.learn(d.dishes, d.estimator.measuredRate() * d.track)) {
+    double rate = d.estimator.anchoredRate();
+    if (Double.isNaN(rate)) {
+      if (d.estimator.measuredPx() < LEARN_MIN_PX) {
+        return;
+      }
+      rate = d.estimator.measuredRate();
+    }
+    if (timers.learn(d.dishes, rate * d.track)) {
       onLearned.run();
     }
   }
@@ -573,6 +608,7 @@ public final class CustomerTracker {
                 now,
                 ordered && drain != null ? drain.secondsLeft(now) : Double.NaN,
                 ordered && drain != null ? drain.lowerBound() : 0,
+                ordered && drain != null && drain.settled(),
                 card != null ? Urgency.fromCardColour(card.fillColour()) : null,
                 s.mood,
                 card != null ? card.fraction() : Double.NaN));
@@ -621,6 +657,10 @@ public final class CustomerTracker {
     double alertAt = Double.NaN;
     double alertHiddenAt = Double.NaN;
     double orderedAt = Double.NaN;
+
+    /** When the speech bubble showed (the order was taken); NaN if not seen. */
+    double speechAt = Double.NaN;
+
     double endedAt = Double.NaN;
     int number = -1;
 

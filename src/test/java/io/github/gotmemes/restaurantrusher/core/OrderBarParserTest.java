@@ -1,7 +1,6 @@
 package io.github.gotmemes.restaurantrusher.core;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.github.gotmemes.restaurantrusher.CodePoints;
@@ -101,8 +100,8 @@ class OrderBarParserTest {
   }
 
   /**
-   * A Boardwalk Pizza card built from its glyphs: 3 dishes, a 106 px track, gelato and pizza
-   * glyphs. Plain text, so track and fill are told apart by structure.
+   * A Boardwalk Pizza card built from its glyphs (the 30 Nov 2026 pack): 3 dishes, a 106 px track,
+   * gelato and pizza glyphs. Plain text, so track and fill are told apart by structure.
    */
   @Test
   void threeDishPizzaCard() {
@@ -135,6 +134,6 @@ class OrderBarParserTest {
       assertTrue(Dish.fromGlyph(cp).name().endsWith("_GELATO"), Integer.toHexString(cp));
     }
     // Pizza ingredient icons are not dishes.
-    assertNull(Dish.fromGlyph(0xE09E));
+    assertEquals(null, Dish.fromGlyph(0xE09E));
   }
 }

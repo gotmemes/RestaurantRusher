@@ -126,7 +126,7 @@ class CustomerTrackerTest {
     tick(12.0);
     CustomerView c = only();
     assertEquals(1, c.number());
-    assertEquals((36 - 0.5) * 55.0 * 0.4 / 36, c.secondsLeft(12.0), 1e-6);
+    assertEquals(36 * 55.0 * 0.4 / 36, c.secondsLeft(12.0), 1e-6);
 
     // The next round starts in the normal stage.
     tracker.onChat("  Take orders, cook food, and serve customers", 400);
@@ -524,5 +524,44 @@ class CustomerTrackerTest {
     List<Labels.Row> rows = Labels.rows(tracker.snapshot(), 25, true);
     assertEquals(List.of("6s", "25s"), rows.stream().map(Labels.Row::time).toList());
     assertEquals(Urgency.YELLOW.rgb, rows.get(0).rgb());
+  }
+
+  /**
+   * The order's timer starts at the speech bubble: the card's first drop gives its seconds, and
+   * until then the label says the timer is still being measured.
+   */
+  @Test
+  void speechBubbleAnchorsTheCountdown() {
+    double r = 1.40; // this fries card runs short of the table's 55 s
+    double start = 14 - DrainEstimator.ANCHOR_LEAD; // the bubble is seen at 14
+    SeatEntities s = new SeatEntities(100, -19.5, -15.66);
+    world.add(s);
+    s.alertShown = true;
+    tick(10.0);
+    s.alertShown = false;
+    s.speechShown = true;
+    tick(14.0);
+    double t = 16.60;
+    bar.add(card(1, (int) Math.round(36 - (t - start) / r)));
+    tick(t);
+    s.speechShown = false;
+    s.moodShown = true;
+    boolean settled = false;
+    for (t = 16.65; t < 30; t += 0.05) {
+      bar.clear();
+      bar.add(card(1, (int) Math.round(36 - (t - start) / r)));
+      tick(t);
+      CustomerView c = only();
+      String label = Labels.label(c, t, true);
+      if (!c.orderSettled()) {
+        assertFalse(settled, "settled, then not at " + t);
+        assertEquals("#1 ...", label);
+        continue;
+      }
+      settled = true;
+      // A drop is read up to a tick late; at the first drop that is stretched over the track.
+      assertEquals(start + 36 * r - t, c.secondsLeft(t), DrainEstimator.SHOW_TOLERANCE, "t " + t);
+    }
+    assertTrue(settled);
   }
 }
