@@ -52,14 +52,37 @@ public final class DrainEstimator {
   /** How long before the speech bubble is seen the timer starts, on average. */
   static final double ANCHOR_LEAD = 0.03;
 
-  /** How far a card's start may be from {@link #ANCHOR_LEAD} (half the recorded range). */
-  static final double ANCHOR_JITTER = 0.035;
+  /**
+   * How far the start and a drop together may be off, in seconds. The bot's recordings (packet
+   * stamps) needed 0.035; a live client sees both at the end of a client tick, so one tick (0.05):
+   * that waits about one more drop on the biggest cards, and keeps the first number within 1 s on
+   * the 12 Dec live rounds.
+   */
+  static final double ANCHOR_JITTER = 0.05;
+
+  /**
+   * How long after its bubble a 1-dish card first shows; each further dish adds {@link
+   * #CARD_SHOW_PER_DISH} (2.65 / 3.25 / 3.85 s, on every recorded card).
+   */
+  static final double CARD_SHOW_DELAY = 2.65;
+
+  static final double CARD_SHOW_PER_DISH = 0.6;
+
+  /**
+   * The card's own start estimate is only trusted this far before the bubble's: further means the
+   * card is not this seat's.
+   */
+  static final double CARD_START_WINDOW = 0.5;
 
   /** The deadline error {@link #settled()} accepts, in seconds. */
   static final double SHOW_TOLERANCE = 1.0;
 
-  /** A 1-px drop this much later than its predicted time was a stalled bar catching up. */
-  static final double LATE_TOLERANCE = 0.25;
+  /**
+   * A 1-px drop this much later than its predicted time was a stalled bar (or a client lag)
+   * catching up, and isn't timed. 0.25 on the bot's recordings; 0.15 since a live 0.22 s stall
+   * moved one 12 Dec card's first number by +3.8 s.
+   */
+  static final double LATE_TOLERANCE = 0.15;
 
   /** Late drops in a row after which the prediction, not the bar, is taken to be wrong. */
   static final int MAX_LATE_DROPS = 2;
@@ -131,12 +154,30 @@ public final class DrainEstimator {
   /**
    * When the card's customer's speech bubble was first seen, which starts its timer. Only the first
    * call counts, and none after the anchor was dropped.
+   *
+   * <p>The card itself shows a fixed time after the bubble ({@link #cardShowDelay}), so its first
+   * sighting is a second estimate of the bubble. A live client sees both only late (at the end of a
+   * client tick, later still in a lag: one recorded bubble was seen 0.3 s late, which moved its
+   * first number by 4 s), never early, so the earlier of the two is used.
    */
   public void setStart(double speechAt) {
     if (!anchorRefused && Double.isNaN(startAt) && !Double.isNaN(speechAt)) {
-      startAt = speechAt - ANCHOR_LEAD;
+      double bubble = speechAt;
+      if (!Double.isNaN(cardSeenAt)) {
+        double fromCard = cardSeenAt - cardShowDelay(track);
+        if (fromCard < bubble && fromCard > bubble - CARD_START_WINDOW) {
+          bubble = fromCard;
+        }
+      }
+      startAt = bubble - ANCHOR_LEAD;
       checkAnchor();
     }
+  }
+
+  /** How long after its bubble a card with this track first shows (36/71/106 px: 1/2/3 dishes). */
+  static double cardShowDelay(int trackPx) {
+    int dishes = Math.max(1, (trackPx + 1) / 35);
+    return CARD_SHOW_DELAY + CARD_SHOW_PER_DISH * (dishes - 1);
   }
 
   /** Whether the card's timer start is known and still trusted. */

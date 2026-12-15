@@ -25,8 +25,12 @@ import org.junit.jupiter.params.provider.ValueSource;
  */
 class OrderTimingReplayTest {
 
-  /** Longest a countdown may stay hidden after its card shows (3-dish Pizza: ~10 s of ~300). */
-  private static final double MAX_SETTLE_SECONDS = 12;
+  /**
+   * Longest a countdown may stay hidden after its card shows: 3-dish Pizza takes up to 13.1 s of
+   * its ~300. Was 12 until the anchor jitter was raised to a client tick (0.05 s) for live play,
+   * which waits about one more drop on the biggest cards so the first number is right there too.
+   */
+  private static final double MAX_SETTLE_SECONDS = 14;
 
   /** Most the first number shown may be off (s). */
   private static final double MAX_FIRST_ERROR = 1.0;
@@ -147,7 +151,12 @@ class OrderTimingReplayTest {
         "rec-20261119-215709.log",
         "rec-20261119-221005.log",
         "rec-20261130-154431.log",
-        "rec-20261130-172531.log"
+        "rec-20261130-172531.log",
+        "rec-20261212-153635.log",
+        "rec-20261212-163024.log"
+        // Not rec-20261212-171049 (Bakery, live): 9 of 10 cards pass, but #12 chocolate cake's
+        // second drop was seen two client ticks late, so its first number is +1.53 s (see
+        // CLAUDE.md, "Not verified yet").
       })
   void countdownIsRightWhenItShowsAndDoesNotJump(String name) throws Exception {
     Result res = replay(name);

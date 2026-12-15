@@ -614,13 +614,13 @@ class CustomerTrackerTest {
     s.alertShown = false;
     s.speechShown = true;
     tick(14.0);
-    double t = 16.60;
+    double t = 14 + DrainEstimator.CARD_SHOW_DELAY; // the card shows 2.65 s after the bubble
     bar.add(card(1, (int) Math.round(36 - (t - start) / r)));
     tick(t);
     s.speechShown = false;
     s.moodShown = true;
     boolean settled = false;
-    for (t = 16.65; t < 30; t += 0.05) {
+    for (t += 0.05; t < 30; t += 0.05) {
       bar.clear();
       bar.add(card(1, (int) Math.round(36 - (t - start) / r)));
       tick(t);

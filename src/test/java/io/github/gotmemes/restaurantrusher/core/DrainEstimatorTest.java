@@ -196,7 +196,8 @@ class DrainEstimatorTest {
   void anchorGivesTheRateAtTheFirstDrop() {
     double r = 1.40;
     DrainEstimator d = new DrainEstimator(55.0 / 36, 36);
-    double t = 2.65;
+    // At least 2.65 s after the bubble (its card can't be seen earlier), on the 0.05 s tick grid.
+    double t = 2.70;
     d.observe(t, anchoredFill(t, r));
     d.setStart(SEEN);
     assertTrue(d.anchored());
