@@ -8,6 +8,8 @@ import io.github.gotmemes.restaurantrusher.game.IndicatorScanner;
 import io.github.gotmemes.restaurantrusher.game.OrderBarReader;
 import io.github.gotmemes.restaurantrusher.hud.CustomerListHud;
 import io.github.gotmemes.restaurantrusher.render.ArrowHud;
+import java.io.IOException;
+import java.nio.file.Path;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallback;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLevelEvents;
@@ -16,6 +18,7 @@ import net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.VanillaHudElements;
+import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.Minecraft;
 import net.minecraft.resources.Identifier;
 import net.minecraft.util.Util;
@@ -53,6 +56,8 @@ public final class RestaurantRusherClient implements ClientModInitializer {
   public void onInitializeClient() {
     RestaurantRusherConfig.INSTANCE.preload();
     TRACKER.setListener(RestaurantRusherClient::log);
+    loadDishTimers();
+    TRACKER.setOnLearned(RestaurantRusherClient::saveDishTimers);
 
     ClientCommandRegistrationCallback.EVENT.register(
         (dispatcher, context) -> RestaurantRusherCommand.register(dispatcher));
@@ -81,6 +86,27 @@ public final class RestaurantRusherClient implements ClientModInitializer {
     }
     OrderBarReader.Result bar = OrderBarReader.read(mc);
     TRACKER.update(now(), IndicatorScanner.scan(mc.level), bar.cards(), bar.present());
+  }
+
+  /** Learned card timers, kept between sessions next to the mod's config. */
+  private static Path dishTimersFile() {
+    return FabricLoader.getInstance().getConfigDir().resolve(MOD_ID + "-dish-timers.properties");
+  }
+
+  private static void loadDishTimers() {
+    try {
+      TRACKER.dishTimers().load(dishTimersFile());
+    } catch (IOException | RuntimeException e) {
+      LOGGER.warn("Couldn't read learned dish timers; using the defaults", e);
+    }
+  }
+
+  private static void saveDishTimers() {
+    try {
+      TRACKER.dishTimers().save(dishTimersFile());
+    } catch (IOException e) {
+      LOGGER.warn("Couldn't save learned dish timers", e);
+    }
   }
 
   private static void log(TrackerEvent e) {

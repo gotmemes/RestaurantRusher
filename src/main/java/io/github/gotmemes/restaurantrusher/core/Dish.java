@@ -4,19 +4,12 @@ package io.github.gotmemes.restaurantrusher.core;
  * A dish as drawn on an order card: one glyph of font {@code rr:hud_left} per dish.
  *
  * <p>{@link #defaultSeconds} is the card's full timer for that dish, fitted from the recordings. A
- * card with several dishes gets the sum. Diner: tenders ~44 s, fries and onion rings ~55 s, burgers
- * ~70 s, +cheese ~72 s, +lettuce ~84 s. Boardwalk Pizza: gelato ~80 s, pizza ~100 s with 1 topping,
- * ~115 s with 2, ~128 s with 3. It is only a starting guess: {@link DrainEstimator} replaces it
- * with the rate it measures on the card. Bakery dishes were never timed, so they use {@link
- * #UNKNOWN_SECONDS}.
- *
- * <p>Last Updated:
- *
- * <ul>
- *   <li>Bakery: Needs updating
- *   <li>Boardwalk Pizza: 2026 Nov 30
- *   <li>Diner: 2026 Nov 19
- * </ul>
+ * card with several dishes gets the sum. Diner (19 Nov 2026): tenders ~44 s, fries and onion rings
+ * ~55 s, burgers ~70 s, +cheese ~72 s, +lettuce ~84 s. Boardwalk Pizza (30 Nov 2026, 69 cards):
+ * gelato ~80 s, pizza ~100 s with 1 topping, ~115 s with 2, ~128 s with 3. Heating Up, Full House
+ * and Rush Hour didn't change them. It is only a starting guess: a new card's guess is scaled by
+ * the {@link Stage}'s patience, and {@link DrainEstimator} replaces it with the rate it measures on
+ * the card. Bakery dishes were never timed, so they start at {@link #UNKNOWN_SECONDS}.
  */
 public enum Dish {
   BURGER(0xE040, "burger", 70),
@@ -30,13 +23,13 @@ public enum Dish {
   FRIES(0xE048, "fries", 55),
   ONION_RINGS(0xE049, "onion rings", 55),
   CHICKEN_TENDERS(0xE04A, "tenders", 44),
-  CHOCOLATE_CAKE(0xE04B, "chocolate cake", Dish.UNKNOWN_SECONDS),
-  CARROT_CAKE(0xE04C, "carrot cake", Dish.UNKNOWN_SECONDS),
-  VANILLA_CAKE(0xE04D, "vanilla cake", Dish.UNKNOWN_SECONDS),
-  STRAWBERRY_CAKE(0xE04E, "strawberry cake", Dish.UNKNOWN_SECONDS),
-  CHOCOLATE_DONUT(0xE04F, "chocolate donut", Dish.UNKNOWN_SECONDS),
-  VANILLA_DONUT(0xE050, "vanilla donut", Dish.UNKNOWN_SECONDS),
-  STRAWBERRY_DONUT(0xE051, "strawberry donut", Dish.UNKNOWN_SECONDS),
+  CHOCOLATE_CAKE(0xE04B, "chocolate cake"),
+  CARROT_CAKE(0xE04C, "carrot cake"),
+  VANILLA_CAKE(0xE04D, "vanilla cake"),
+  STRAWBERRY_CAKE(0xE04E, "strawberry cake"),
+  CHOCOLATE_DONUT(0xE04F, "chocolate donut"),
+  VANILLA_DONUT(0xE050, "vanilla donut"),
+  STRAWBERRY_DONUT(0xE051, "strawberry donut"),
   // Boardwalk Pizza: one glyph per topping combination; there is no plain cheese pizza order.
   PIZZA_PEPPERONI(0xE097, "pepperoni pizza", 100),
   PIZZA_MUSHROOM(0xE098, "mushroom pizza", 100),
@@ -56,10 +49,22 @@ public enum Dish {
   public final String label;
   public final double defaultSeconds;
 
+  /** Whether {@link #defaultSeconds} was fitted from recordings, rather than assumed. */
+  public final boolean timed;
+
   Dish(int glyph, String label, double defaultSeconds) {
     this.glyph = glyph;
     this.label = label;
     this.defaultSeconds = defaultSeconds;
+    this.timed = true;
+  }
+
+  /** A dish that was never timed: {@link #UNKNOWN_SECONDS} until {@link DishTimers} learns it. */
+  Dish(int glyph, String label) {
+    this.glyph = glyph;
+    this.label = label;
+    this.defaultSeconds = UNKNOWN_SECONDS;
+    this.timed = false;
   }
 
   /** The dish for a card glyph, or {@code null} if the code point is not a dish. */
