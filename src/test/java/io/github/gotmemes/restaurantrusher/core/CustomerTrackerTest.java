@@ -184,7 +184,7 @@ class CustomerTrackerTest {
    */
   @Test
   void cardOpenAcrossFoodFightStillTeaches() {
-    double rate = 3.3;
+    double rate = 3.6;
     for (double t = 1; t < 40; t += 0.05) {
       if (t >= 20 && tracker.stage() != Stage.FOOD_FIGHT) {
         tracker.onChat("Game> ★★★★ FOOD FIGHT! Customers are at 40% patience", t);
@@ -196,7 +196,10 @@ class CustomerTrackerTest {
     }
     bar.clear();
     tick(40 + CustomerTracker.DRAIN_FORGET + 0.1);
-    assertEquals(rate * 36, tracker.dishTimers().seconds(Dish.CHOCOLATE_CAKE), 0.5);
+    assertEquals(
+        (3 * Dish.CHOCOLATE_CAKE.defaultSeconds + rate * 36) / 4,
+        tracker.dishTimers().seconds(Dish.CHOCOLATE_CAKE),
+        0.2);
   }
 
   /** Drains a 1-dish card from fill 35 at {@code rate} s/px between t0 and t1, then removes it. */
@@ -211,15 +214,17 @@ class CustomerTrackerTest {
     tick(t1 + CustomerTracker.DRAIN_FORGET + 0.1);
   }
 
-  /** A Bakery dish (never recorded) learns its timer from its first card. */
+  /** A finished card moves its dish's timer a quarter of the way to what it measured. */
   @Test
-  void learnsAnUntimedDish() {
+  void learnsFromAFinishedCard() {
     int[] learned = {0};
     tracker.setOnLearned(() -> learned[0]++);
-    assertEquals(Dish.UNKNOWN_SECONDS, tracker.dishTimers().seconds(Dish.CHOCOLATE_CAKE));
-    drainCard(1, Dish.CHOCOLATE_CAKE, 2.5, 1, 30);
+    drainCard(1, Dish.CHOCOLATE_CAKE, 3.6, 1, 45);
     assertEquals(1, learned[0]);
-    assertEquals(2.5 * 36, tracker.dishTimers().seconds(Dish.CHOCOLATE_CAKE), 0.5);
+    assertEquals(
+        (3 * Dish.CHOCOLATE_CAKE.defaultSeconds + 3.6 * 36) / 4,
+        tracker.dishTimers().seconds(Dish.CHOCOLATE_CAKE),
+        0.2);
   }
 
   /**
@@ -230,14 +235,20 @@ class CustomerTrackerTest {
   void foodFightCardsDontTeach() {
     tracker.onChat("Game> FOOD FIGHT! Customers are at 40% patience", 0.5);
     drainCard(1, Dish.CHOCOLATE_CAKE, 1.0, 4, 18);
-    assertEquals(Dish.UNKNOWN_SECONDS, tracker.dishTimers().seconds(Dish.CHOCOLATE_CAKE));
+    assertEquals(
+        Dish.CHOCOLATE_CAKE.defaultSeconds,
+        tracker.dishTimers().seconds(Dish.CHOCOLATE_CAKE),
+        1e-9);
   }
 
   /** Too few px drained (served fast): no lesson. */
   @Test
   void shortCardsDontTeach() {
-    drainCard(1, Dish.CHOCOLATE_CAKE, 2.5, 1, 10); // about 3 px
-    assertEquals(Dish.UNKNOWN_SECONDS, tracker.dishTimers().seconds(Dish.CHOCOLATE_CAKE));
+    drainCard(1, Dish.CHOCOLATE_CAKE, 3.6, 1, 15); // about 4 px
+    assertEquals(
+        Dish.CHOCOLATE_CAKE.defaultSeconds,
+        tracker.dishTimers().seconds(Dish.CHOCOLATE_CAKE),
+        1e-9);
   }
 
   /** A repeated stage line is not a new stage. */
