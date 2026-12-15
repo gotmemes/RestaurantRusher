@@ -9,7 +9,7 @@ that provides a helper HUD in tracking orders and customers.
 - Customers on screen get the same label over their seat.
 - A movable HUD lists all of them.
 
-Supports Mineplex's December 2026 update.
+Supports Mineplex's December 2026 update, including the new Peppermint Parlor map.
 
 Open the settings through OneConfig or with `/restaurantrusher config`. Move the customer list in
 the OneConfig HUD editor. `/restaurantrusher` turns the arrows on and off. So does the "Toggle

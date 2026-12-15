@@ -20,7 +20,6 @@ import java.util.Map;
 import java.util.TreeMap;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
-import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -41,6 +40,53 @@ class DecemberUpdateReplayTest {
   private static final Pattern ORDER_CHAT =
       Pattern.compile("chat\\[[^]]*]: Game> Order #(\\d+) (completed|expired)");
   private static final Pattern STAMP = Pattern.compile("^\\s*(\\d+\\.\\d+)\\s");
+
+  /** Each order's dishes in {@code 153635}, from the item served at its seat (or its card). */
+  private static final Map<Integer, List<Dish>> DISHES_153635 = new TreeMap<>();
+
+  static {
+    Dish pudding = Dish.CHRISTMAS_PUDDING;
+    Dish turkey = Dish.ROAST_TURKEY;
+    Dish cocoa = Dish.HOT_CHOCOLATE;
+    Dish ginger = Dish.GINGERBREAD_MAN;
+    Dish potatoes = Dish.ROAST_POTATOES;
+    Object[][] table = {
+      {1, pudding},
+      {2, turkey},
+      {3, cocoa},
+      {4, ginger},
+      {5, ginger},
+      {6, potatoes},
+      {7, cocoa},
+      {8, turkey},
+      {9, pudding},
+      {10, turkey},
+      {11, pudding},
+      {12, ginger},
+      {13, pudding},
+      {14, turkey},
+      {15, ginger},
+      {16, turkey},
+      {17, turkey},
+      {18, pudding},
+      {19, potatoes},
+      {20, turkey},
+      {21, pudding, potatoes},
+      {22, pudding},
+      {23, pudding, ginger},
+      {24, turkey},
+      {25, pudding, potatoes},
+      {26, turkey},
+      {27, ginger, ginger}
+    };
+    for (Object[] row : table) {
+      List<Dish> dishes = new ArrayList<>();
+      for (int i = 1; i < row.length; i++) {
+        dishes.add((Dish) row[i]);
+      }
+      DISHES_153635.put((Integer) row[0], dishes);
+    }
+  }
 
   private static Path recording(String name) {
     String dir = System.getProperty("rr.data");
@@ -200,8 +246,14 @@ class DecemberUpdateReplayTest {
             .map(TrackerEvent::number)
             .sorted()
             .toList();
-    if (!assigned.equals(IntStream.rangeClosed(1, 27).boxed().toList())) {
+    if (!assigned.equals(List.copyOf(DISHES_153635.keySet()))) {
       problems.add("assigned " + assigned + ", expected #1–#27");
+    }
+    for (Map.Entry<Integer, List<Dish>> x : DISHES_153635.entrySet()) {
+      List<Dish> shown = run.dishes().get(x.getKey());
+      if (!x.getValue().equals(shown)) {
+        problems.add("#" + x.getKey() + " showed " + shown + ", expected " + x.getValue());
+      }
     }
     // The one customer nobody took left after exactly 30 s.
     List<TrackerEvent> left =
