@@ -7,8 +7,8 @@ import java.util.List;
 /** The text and colour shown for a customer, shared by the arrows and the customer-list HUD. */
 public final class Labels {
 
-  /** Neutral colour: ordering, or a time not known yet. */
-  private static final int WHITE = 0xFFFFFF;
+  /** Neutral colour (opaque white, ARGB): ordering, or a time not known yet. */
+  private static final int WHITE = 0xFFFFFFFF;
 
   private Labels() {}
 
@@ -30,10 +30,10 @@ public final class Labels {
     };
   }
 
-  /** RGB for the label and arrow. */
-  public static int rgb(CustomerView c, double now) {
+  /** ARGB for the label and arrow: the urgency's colour from {@code colours}, else white. */
+  public static int argb(CustomerView c, double now, UrgencyColours colours) {
     Urgency u = c.urgency(now);
-    return u != null ? u.rgb : WHITE;
+    return u != null ? colours.of(u) : WHITE;
   }
 
   /** {@code #7}, or {@code #?} while the number is not known. */
@@ -70,15 +70,16 @@ public final class Labels {
     return sb.toString();
   }
 
-  /** One line of the customer-list HUD. */
-  public record Row(String who, String what, String time, int rgb) {}
+  /** One line of the customer-list HUD; {@code argb} is its colour. */
+  public record Row(String who, String what, String time, int argb) {}
 
   /**
    * Rows for the customer-list HUD, most urgent first: customers waiting to order count down from
    * 30 s and orders from their card, so both sort on seconds left (a card still being measured on
    * its guess); unknown times go last.
    */
-  public static List<Row> rows(TrackerSnapshot snap, double now, boolean showOrderSeconds) {
+  public static List<Row> rows(
+      TrackerSnapshot snap, double now, boolean showOrderSeconds, UrgencyColours colours) {
     List<CustomerView> sorted = new ArrayList<>(snap.customers());
     sorted.sort(
         Comparator.comparingDouble(
@@ -89,7 +90,7 @@ public final class Labels {
             .thenComparingInt(CustomerView::seatId));
     List<Row> rows = new ArrayList<>(sorted.size());
     for (CustomerView c : sorted) {
-      int rgb = rgb(c, now);
+      int rgb = argb(c, now, colours);
       switch (c.phase()) {
         case WAITING ->
             rows.add(new Row("new", "waiting to order", seconds(c.secondsLeft(now), "?"), rgb));

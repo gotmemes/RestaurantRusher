@@ -13,6 +13,7 @@ import io.github.gotmemes.restaurantrusher.core.OrderBarParser;
 import io.github.gotmemes.restaurantrusher.core.Phase;
 import io.github.gotmemes.restaurantrusher.core.TrackerSnapshot;
 import io.github.gotmemes.restaurantrusher.core.Urgency;
+import io.github.gotmemes.restaurantrusher.core.UrgencyColours;
 import io.github.gotmemes.restaurantrusher.game.ChefLocator;
 import io.github.gotmemes.restaurantrusher.game.IndicatorScanner;
 import io.github.gotmemes.restaurantrusher.game.OrderBarReader;
@@ -30,6 +31,7 @@ import net.minecraft.network.chat.Style;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.bossevents.CustomBossEvent;
 import net.minecraft.util.RandomSource;
+import org.polyfrost.compose.render.PolyColor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -95,6 +97,7 @@ public final class RestaurantRusherClientGameTest implements FabricClientGameTes
       summonSeat(server, C, true);
       context.waitTicks(10);
       checkWaiting(context);
+      checkColours(context);
 
       // A's order is taken and placed: alert off, mood and order tag #1 on, card #1 on the bar.
       setScale(server, A, "alert", 0);
@@ -191,6 +194,19 @@ public final class RestaurantRusherClientGameTest implements FabricClientGameTes
         .filter(c -> Math.abs(c.z() - s.z) < 0.3 && Math.abs(c.x() - s.x) < 0.3)
         .findFirst()
         .orElseThrow(() -> new AssertionError(s.tag + " missing: " + snap.customers()));
+  }
+
+  /** The colour pickers colour the markers, alpha included (fresh countdowns are green). */
+  private static void checkColours(ClientGameTestContext context) {
+    int picked = 0x80FF00FF;
+    context.runOnClient(mc -> RestaurantRusherConfig.greenColor = new PolyColor(picked));
+    List<ArrowHud.Drawn> frame = frame(context);
+    context.takeScreenshot(RestaurantRusherClient.MOD_ID + "_07_colour_picker");
+    context.runOnClient(
+        mc -> RestaurantRusherConfig.greenColor = new PolyColor(UrgencyColours.DEFAULT.green()));
+    expect(
+        frame.size() == 3 && frame.stream().allMatch(d -> d.argb() == picked),
+        "every fresh marker takes the picked green, alpha included: " + frame);
   }
 
   /**
@@ -495,7 +511,7 @@ public final class RestaurantRusherClientGameTest implements FabricClientGameTes
       }
     }
     card.append(
-        Component.literal(fill.toString()).withStyle(st -> st.withColor(Urgency.GREEN.rgb)));
+        Component.literal(fill.toString()).withStyle(st -> st.withColor(Urgency.GREEN.cardRgb)));
     // Spacers, "#", the digits, spacers, then the fries glyph (U+E048).
     StringBuilder digits = new StringBuilder("\uF085\uF080\uE021");
     for (char ch : Integer.toString(number).toCharArray()) {

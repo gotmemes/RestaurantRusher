@@ -9,6 +9,7 @@ import io.github.gotmemes.restaurantrusher.core.CustomerView;
 import io.github.gotmemes.restaurantrusher.core.Labels;
 import io.github.gotmemes.restaurantrusher.core.OrderCard;
 import io.github.gotmemes.restaurantrusher.core.Phase;
+import io.github.gotmemes.restaurantrusher.core.UrgencyColours;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -104,7 +105,8 @@ class OrderTimingReplayTest {
                 }
                 k.shown.add(new double[] {t, t + v.secondsLeft(t)});
               }
-              for (Labels.Row row : Labels.rows(tracker.snapshot(), t, true)) {
+              for (Labels.Row row :
+                  Labels.rows(tracker.snapshot(), t, true, UrgencyColours.DEFAULT)) {
                 if (row.what().equals("order")) {
                   res.problem(String.format("%.2f: %s is listed as \"order\"", t, row.who()));
                 }

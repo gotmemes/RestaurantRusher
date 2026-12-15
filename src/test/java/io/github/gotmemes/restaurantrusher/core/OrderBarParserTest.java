@@ -30,7 +30,7 @@ class OrderBarParserTest {
     assertEquals(List.of(Dish.ONION_RINGS), c.dishes());
     assertEquals(36, c.trackPx());
     assertEquals(34, c.fillPx());
-    assertEquals(Urgency.GREEN.rgb, c.fillColour());
+    assertEquals(Urgency.GREEN.cardRgb, c.fillColour());
     assertEquals(Urgency.GREEN, Urgency.fromCardColour(c.fillColour()));
   }
 
@@ -50,7 +50,7 @@ class OrderBarParserTest {
     assertEquals(List.of(Dish.ONION_RINGS), eight.dishes());
     assertEquals(36, eight.trackPx());
     assertEquals(16, eight.fillPx());
-    assertEquals(Urgency.YELLOW.rgb, eight.fillColour());
+    assertEquals(Urgency.YELLOW.cardRgb, eight.fillColour());
   }
 
   @Test
@@ -153,7 +153,7 @@ class OrderBarParserTest {
     assertEquals(List.of(Dish.CHRISTMAS_PUDDING), c.dishes());
     assertEquals(36, c.trackPx());
     assertEquals(35, c.fillPx());
-    assertEquals(Urgency.GREEN.rgb, c.fillColour());
+    assertEquals(Urgency.GREEN.cardRgb, c.fillColour());
   }
 
   @Test
