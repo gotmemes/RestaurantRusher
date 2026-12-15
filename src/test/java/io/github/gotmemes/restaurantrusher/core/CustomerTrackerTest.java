@@ -108,6 +108,40 @@ class CustomerTrackerTest {
     return events.stream().filter(e -> e.type() == type).toList();
   }
 
+  /** A card first seen in Food Fight starts from 40% of the dishes' default timer. */
+  @Test
+  void foodFightShortensNewCards() {
+    tracker.onChat(
+        "Game> ★★★★ FOOD FIGHT! Customers are at 40% patience, orders no longer earn time", 5.0);
+    assertEquals(Stage.FOOD_FIGHT, tracker.stage());
+    assertEquals(
+        List.of("FOOD_FIGHT"),
+        eventsOf(TrackerEvent.Type.STAGE).stream().map(TrackerEvent::detail).toList());
+    SeatEntities s = new SeatEntities(100, -19.5, -15.66);
+    world.add(s);
+    s.speechShown = true;
+    tick(10.0);
+    bar.add(card(1, 36));
+    s.order(1);
+    tick(12.0);
+    CustomerView c = only();
+    assertEquals(1, c.number());
+    assertEquals((36 - 0.5) * 55.0 * 0.4 / 36, c.secondsLeft(12.0), 1e-6);
+
+    // The next round starts in the normal stage.
+    tracker.onChat("  Take orders, cook food, and serve customers", 400);
+    assertEquals(Stage.NORMAL, tracker.stage());
+  }
+
+  /** A repeated stage line is not a new stage. */
+  @Test
+  void repeatedStageLineIsIgnored() {
+    tracker.onChat("Game> Heating Up! Serves now give 90% time, failed orders cost 5s.", 5.0);
+    tracker.onChat("Game> ★ Heating Up! Customers are losing patience faster.", 6.0);
+    assertEquals(Stage.HEATING_UP, tracker.stage());
+    assertEquals(1, eventsOf(TrackerEvent.Type.STAGE).size());
+  }
+
   @Test
   void fullLifeCycle() {
     SeatEntities s = new SeatEntities(100, -19.5, -15.66);

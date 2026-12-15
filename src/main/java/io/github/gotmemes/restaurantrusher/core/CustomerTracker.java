@@ -77,6 +77,13 @@ public final class CustomerTracker {
   private int maxNumber;
   private int nextSeatId = 1;
 
+  /**
+   * The round's stage, from its chat line; a new card's default timer is scaled by its patience.
+   */
+  private Stage stage = Stage.NORMAL;
+
+  private double patience = Stage.NORMAL.patience;
+
   /** False until the first update after a reset: what is seen then was already under way. */
   private boolean warm;
 
@@ -96,6 +103,11 @@ public final class CustomerTracker {
     return snapshot;
   }
 
+  /** The current stage; {@link Stage#NORMAL} until a stage line arrives in this round. */
+  public Stage stage() {
+    return stage;
+  }
+
   /** Forgets everything (new round, round over, world change). */
   public void reset() {
     seats.clear();
@@ -108,6 +120,8 @@ public final class CustomerTracker {
     pendingCompleted.clear();
     maxNumber = 0;
     warm = false;
+    stage = Stage.NORMAL;
+    patience = Stage.NORMAL.patience;
     snapshot = new TrackerSnapshot(snapshot.time(), false, List.of());
   }
 
@@ -137,6 +151,17 @@ public final class CustomerTracker {
         roundOver = true;
         return;
       }
+    }
+    Stage announced = Stage.fromChat(plain);
+    if (announced != null) {
+      if (announced != stage) {
+        stage = announced;
+        patience = announced.patienceFrom(plain);
+        listener.accept(
+            new TrackerEvent(
+                TrackerEvent.Type.STAGE, now, -1, Double.NaN, Double.NaN, stage.name()));
+      }
+      return;
     }
     Matcher m = COMPLETED.matcher(plain);
     if (m.find()) {
@@ -337,7 +362,10 @@ public final class CustomerTracker {
         continue;
       }
       cardsByNumber.put(c.number(), c);
-      drains.computeIfAbsent(c.number(), n -> DrainEstimator.forCard(c)).observe(now, c.fillPx());
+      drains
+          .computeIfAbsent(
+              c.number(), n -> DrainEstimator.forCard(c, c.defaultFullSeconds() * patience))
+          .observe(now, c.fillPx());
       if (seenCards.add(c.number())) {
         if (warm) {
           unclaimedCards.put(c.number(), now);
