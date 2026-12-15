@@ -160,6 +160,45 @@ class CustomerTrackerTest {
     assertEquals(Stage.NORMAL, tracker.stage());
   }
 
+  /**
+   * An order keeps the patience of its speech bubble: a card that shows 2.65 s after it, but after
+   * the Food Fight line, still starts from the normal timer (14 Dec: such a card drained at the
+   * normal speed).
+   */
+  @Test
+  void cardOrderedBeforeFoodFightKeepsNormalPatience() {
+    SeatEntities s = new SeatEntities(100, -19.5, -15.66);
+    world.add(s);
+    s.speechShown = true;
+    tick(10.0);
+    tracker.onChat("Game> ★★★★ FOOD FIGHT! Customers are at 40% patience", 11.0);
+    bar.add(card(1, 36));
+    s.order(1);
+    tick(12.0);
+    assertEquals(55.0, only().secondsLeft(12.0), 1e-6);
+  }
+
+  /**
+   * Open cards keep their speed through the Food Fight line (14 Dec), so a card ordered before it
+   * still teaches its dish's timer.
+   */
+  @Test
+  void cardOpenAcrossFoodFightStillTeaches() {
+    double rate = 3.3;
+    for (double t = 1; t < 40; t += 0.05) {
+      if (t >= 20 && tracker.stage() != Stage.FOOD_FIGHT) {
+        tracker.onChat("Game> ★★★★ FOOD FIGHT! Customers are at 40% patience", t);
+      }
+      int fill = (int) Math.ceil(35.3 - (t - 1) / rate - 0.5);
+      bar.clear();
+      bar.add(new OrderCard(1, List.of(Dish.CHOCOLATE_CAKE), 36, fill, -1));
+      tick(t);
+    }
+    bar.clear();
+    tick(40 + CustomerTracker.DRAIN_FORGET + 0.1);
+    assertEquals(rate * 36, tracker.dishTimers().seconds(Dish.CHOCOLATE_CAKE), 0.5);
+  }
+
   /** Drains a 1-dish card from fill 35 at {@code rate} s/px between t0 and t1, then removes it. */
   private void drainCard(int n, Dish dish, double rate, double t0, double t1) {
     for (double t = t0; t < t1; t += 0.05) {
@@ -183,11 +222,14 @@ class CustomerTrackerTest {
     assertEquals(2.5 * 36, tracker.dishTimers().seconds(Dish.CHOCOLATE_CAKE), 0.5);
   }
 
-  /** A card that drained in Food Fight (another patience) teaches nothing. */
+  /**
+   * A card ordered in Food Fight (another patience) teaches nothing. It shows 3.5 s after the line,
+   * so its bubble (2.65 s before the card) came after it.
+   */
   @Test
   void foodFightCardsDontTeach() {
     tracker.onChat("Game> FOOD FIGHT! Customers are at 40% patience", 0.5);
-    drainCard(1, Dish.CHOCOLATE_CAKE, 1.0, 1, 15);
+    drainCard(1, Dish.CHOCOLATE_CAKE, 1.0, 4, 18);
     assertEquals(Dish.UNKNOWN_SECONDS, tracker.dishTimers().seconds(Dish.CHOCOLATE_CAKE));
   }
 

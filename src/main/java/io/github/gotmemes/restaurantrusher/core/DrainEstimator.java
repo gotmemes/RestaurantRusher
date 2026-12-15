@@ -5,9 +5,10 @@ import java.util.ArrayDeque;
 /**
  * Seconds left on one order card, from how fast its fill drains.
  *
- * <p>The drain speed depends on the dishes (about 1.2 s per px for tenders up to 3 s for a pizza)
- * and on the stage (Food Fight cards have 40% patience). Cards of one dish also vary by about ±4%,
- * so it is measured per card. Two ways, best first:
+ * <p>The drain speed depends on the dishes (about 1.2 s per px for tenders up to 3.4 s for a cake)
+ * and on the patience at the order's speech bubble (40% in Food Fight). A card keeps its speed for
+ * life, across stage lines. Cards of one dish also vary by about ±4%, so it is measured per card.
+ * Two ways, best first:
  *
  * <ol>
  *   <li><b>Anchored</b> ({@link #setStart}): a card's timer starts when its customer's speech
@@ -16,15 +17,15 @@ import java.util.ArrayDeque;
  *       {@code f} when {@code f + 0.5} px are left, so a 1-px drop gives the rate: {@code (dropAt −
  *       start) / (track − f − 0.5)}. The deadline is {@code start + track × rate}. Its error is the
  *       start's jitter times {@code track / (track − f − 0.5)}, so it shrinks with each drop.
- *   <li><b>Windowed</b>, for cards whose start wasn't seen (the mod started mid-round) or that a
- *       stage change may have sped up: rate = time between the oldest and the newest of the last
- *       {@link #WINDOW_DROPS} 1-px drops, divided by the px dropped.
+ *   <li><b>Windowed</b>, for cards whose start wasn't seen (the mod started mid-round) or whose
+ *       anchor didn't fit: rate = time between the oldest and the newest of the last {@link
+ *       #WINDOW_DROPS} 1-px drops, divided by the px dropped.
  * </ol>
  *
  * <p>Until either has a measurement, a provisional rate is used: first the dishes' timer ({@link
  * DishTimers}, scaled by the stage's patience) spread over the track, later the last rate measured
- * before {@link #stageChanged()} or a fill cut. {@link #settled()} says when the deadline is known
- * to about a second, so the countdown can stay hidden instead of showing a number that jumps.
+ * before {@link #remeasure()} (a fill cut). {@link #settled()} says when the deadline is known to
+ * about a second, so the countdown can stay hidden instead of showing a number that jumps.
  *
  * <p>The fill is the time left rounded to the nearest px: all recorded expiries (Diner and Pizza)
  * came 0.47–0.50 px after the fill dropped to 0. So right after the fill drops to {@code f}, {@code
@@ -39,7 +40,7 @@ import java.util.ArrayDeque;
  */
 public final class DrainEstimator {
 
-  // Sanity bounds on a measured rate (s per px); the recordings saw 1.2–3.0, Food Fight ~0.5–1.2.
+  // Sanity bounds on a measured rate (s per px); the recordings saw 1.2–3.4, Food Fight 1.33.
   static final double MIN_RATE = 0.3;
   static final double MAX_RATE = 6.0;
 
@@ -275,11 +276,11 @@ public final class DrainEstimator {
   }
 
   /**
-   * The stage changed: drops before it may drain at another rate, so the rate is measured again
-   * from the next drops, and the timer start no longer predicts the deadline. Until two drops are
-   * seen, the current rate stays, since cards already on the bar may keep their old patience.
+   * Measures the rate again from the next drops (after a fill cut): drops before may not fit, and
+   * the timer start no longer predicts the deadline. Until two drops are seen, the current rate
+   * stays.
    */
-  public void stageChanged() {
+  public void remeasure() {
     provisionalRate = rate();
     drops.clear();
     firstTimedAt = Double.NaN;
@@ -288,7 +289,7 @@ public final class DrainEstimator {
   }
 
   private void reseed(double now) {
-    stageChanged();
+    remeasure();
     firstSeenAt = now;
     lastDropAt = Double.NaN;
   }
@@ -340,8 +341,8 @@ public final class DrainEstimator {
   /**
    * Whether the deadline is known well enough to show: anchored, once {@link #uncertainty()} is
    * within {@link #SHOW_TOLERANCE} (the first drop on a 1-dish card, about the third on a 3-dish
-   * one); else once two drops have been timed. It stays true after a stage change or a fill cut,
-   * which keep the measured rate.
+   * one); else once two drops have been timed. It stays true after a fill cut, which keeps the
+   * measured rate.
    */
   public boolean settled() {
     if (anchored()) {
