@@ -41,10 +41,12 @@ public final class LogReplay {
   private static final Pattern DESC =
       Pattern.compile("^(\\S+) #(\\d+) @(-?[\\d.]+),(-?[\\d.]+),(-?[\\d.]+)");
   private static final Pattern MODEL = Pattern.compile("model=([a-z0-9_.-]+):([a-z0-9_/.-]+)");
-  private static final Pattern TEXT = Pattern.compile("text=\"((?:[^\"\\\\]|\\\\.)*)\"");
+  // Quoted strings use a possessive loop (*+): Java matches it without recursing per character, so
+  // a 15,000-character Rush Hour boss bar line from RR Recorder doesn't overflow the stack.
+  private static final Pattern TEXT = Pattern.compile("text=\"((?:[^\"\\\\]|\\\\.)*+)\"");
   private static final Pattern SCALE = Pattern.compile("scale=(-?[\\d.eE+-]+),");
   private static final Pattern BOSSBAR =
-      Pattern.compile("^bossbar (\\S+?): \"((?:[^\"\\\\]|\\\\.)*)\"");
+      Pattern.compile("^bossbar (\\S+?): \"((?:[^\"\\\\]|\\\\.)*+)\"");
   private static final Pattern BOSSBAR_REMOVED = Pattern.compile("^bossbar (\\S+) removed");
   private static final Pattern CHAT = Pattern.compile("^chat\\[[^]]*]: (.*)$");
 
@@ -177,6 +179,7 @@ public final class LogReplay {
     double z = Double.parseDouble(d.group(5));
     IndicatorKind kind = null;
     int number = -1;
+    boolean glyph = false;
     if (type.contains("itemdisplay")) {
       Matcher m = MODEL.matcher(desc);
       if (m.find()) {
@@ -188,6 +191,7 @@ public final class LogReplay {
         String text = unescape(m.group(1));
         kind = IndicatorKind.fromText(text);
         number = IndicatorKind.orderTagNumber(text);
+        glyph = true;
       }
     }
     if (kind == null) {
@@ -196,7 +200,7 @@ public final class LogReplay {
     }
     Matcher s = SCALE.matcher(desc);
     double scaleX = s.find() ? Double.parseDouble(s.group(1)) : 1.0;
-    entities.put(id, new Indicator(id, kind, x, y, z, scaleX > 0.01, number));
+    entities.put(id, new Indicator(id, kind, x, y, z, scaleX > 0.01, number, glyph, scaleX));
   }
 
   /** {@code \\uXXXX}, {@code \\"} and {@code \\\\} escapes. */
@@ -234,6 +238,11 @@ public final class LogReplay {
         + " bossbar, "
         + chatLines
         + " chat";
+  }
+
+  /** Whether a seat-defining indicator (alert, bubble or mood) is shown right now. */
+  public boolean anySeatIndicatorShown() {
+    return entities.values().stream().anyMatch(i -> i.shown() && i.kind().definesSeat());
   }
 
   /** The cards the tracker got on the latest tick (read it from {@link #afterTick}). */

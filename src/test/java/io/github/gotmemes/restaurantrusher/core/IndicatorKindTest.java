@@ -1,7 +1,9 @@
 package io.github.gotmemes.restaurantrusher.core;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.github.gotmemes.restaurantrusher.CodePoints;
 import org.junit.jupiter.api.Test;
@@ -42,5 +44,36 @@ class IndicatorKindTest {
     }
     assertEquals(IndicatorKind.SERVED_TEXT, IndicatorKind.fromText("+17s"));
     assertNull(IndicatorKind.fromText(CodePoints.of(0xE049)));
+  }
+
+  /** Mineplex's December 2026 update: the alert, bubble and mood are single glyphs. */
+  @Test
+  void decemberGlyphs() {
+    assertEquals(IndicatorKind.ALERT, IndicatorKind.fromText(CodePoints.of(0xE000)));
+    assertEquals(IndicatorKind.SPEECH, IndicatorKind.fromText(CodePoints.of(0xE001)));
+    assertEquals(IndicatorKind.MOOD_HAPPY, IndicatorKind.fromText(CodePoints.of(0xE003)));
+    assertEquals(IndicatorKind.MOOD_NEUTRAL, IndicatorKind.fromText(CodePoints.of(0xE004)));
+    assertEquals(IndicatorKind.MOOD_ANGRY, IndicatorKind.fromText(CodePoints.of(0xE005)));
+    assertTrue(IndicatorKind.ALERT.definesSeat());
+    assertTrue(IndicatorKind.MOOD_ANGRY.definesSeat());
+    assertFalse(IndicatorKind.ORDER_TAG.definesSeat());
+    assertEquals(0.55, IndicatorKind.ALERT.glyphScale());
+    assertEquals(0.26, IndicatorKind.MOOD_NEUTRAL.glyphScale());
+  }
+
+  @Test
+  void otherDecemberGlyphsAreNotIndicators() {
+    int[] others = {
+      0xE002, // the cooking guide's pointer over stations
+      0xE006,
+      0xE10F, // gingerbread man in a speech bubble (and a progress-bar frame in another font)
+      0xE110, 0xE100, // a station's progress bar
+      0xE126
+    };
+    for (int cp : others) {
+      assertNull(IndicatorKind.fromText(CodePoints.of(cp)), Integer.toHexString(cp));
+    }
+    assertNull(IndicatorKind.fromText(CodePoints.of(0xE000, 0xE000)));
+    assertNull(IndicatorKind.fromText(CodePoints.of(0xE0E2) + " Wheat"));
   }
 }

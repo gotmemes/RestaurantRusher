@@ -33,9 +33,10 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * End-to-end in a real client: Restaurant Rush-style seat indicators (paper {@code item_display}s
- * with {@code rr:} item models, toggled by scale), an order boss bar in font {@code rr:hud_left},
- * and the completion chat. The player stands in for the overhead camera: spectator mode, pitch 62
+ * End-to-end in a real client: Restaurant Rush-style seat indicators, toggled by scale (seats A and
+ * C as the December 2026 {@code text_display} glyphs, seat B as the older paper {@code
+ * item_display}s with {@code rr:} item models), an order boss bar in font {@code rr:hud_left}, and
+ * the completion chat. The player stands in for the overhead camera: spectator mode, pitch 62
  * looking +z, like the Diner camera.
  *
  * <ul>
@@ -75,9 +76,9 @@ public final class RestaurantRusherClientGameTest implements FabricClientGameTes
       singleplayer.getConnection().waitForChunksRender();
       context.waitTicks(20);
 
-      for (Seat s : List.of(A, B, C)) {
-        summonSeat(server, s);
-      }
+      summonSeat(server, A, true);
+      summonSeat(server, B, false);
+      summonSeat(server, C, true);
       context.waitTicks(10);
       checkWaiting(context);
 
@@ -96,6 +97,19 @@ public final class RestaurantRusherClientGameTest implements FabricClientGameTes
       });
       context.waitTicks(10);
       checkOrdered(context);
+      // The mood glyph is swapped as the order ages: still the same ordered seat.
+      run(
+          server,
+          "data merge entity @e[tag="
+              + A.tag
+              + "_mood,limit=1] {text:\""
+              + new String(Character.toChars(0xE004))
+              + "\"}");
+      context.waitTicks(3);
+      CustomerView aged = seat(snapshot(context), A);
+      expect(
+          aged.phase() == Phase.ORDERED && aged.mood() == IndicatorKind.MOOD_NEUTRAL,
+          "seat A's mood turned neutral: " + aged);
       checkStyles(context);
 
       // Served: mood off, "+17s" over the seat, and the completion chat.
@@ -157,13 +171,16 @@ public final class RestaurantRusherClientGameTest implements FabricClientGameTes
     expect(onScreen == 1, "only seat B is on screen: " + frame);
   }
 
+  private static CustomerView seat(TrackerSnapshot snap, Seat s) {
+    return snap.customers().stream()
+        .filter(c -> Math.abs(c.z() - s.z) < 0.3 && Math.abs(c.x() - s.x) < 0.3)
+        .findFirst()
+        .orElseThrow(() -> new AssertionError(s.tag + " missing: " + snap.customers()));
+  }
+
   private static void checkOrdered(ClientGameTestContext context) {
     TrackerSnapshot snap = snapshot(context);
-    CustomerView a =
-        snap.customers().stream()
-            .filter(c -> Math.abs(c.z() - A.z) < 0.3)
-            .findFirst()
-            .orElseThrow(() -> new AssertionError("seat A missing: " + snap.customers()));
+    CustomerView a = seat(snap, A);
     expect(a.phase() == Phase.ORDERED, "seat A ordered: " + a);
     // The real client's text component yields the tag glyphs through getString().
     List<Indicator> tags =
@@ -268,10 +285,35 @@ public final class RestaurantRusherClientGameTest implements FabricClientGameTes
 
   // --- scene ---------------------------------------------------------------------------------
 
-  private static void summonSeat(TestServerContext server, Seat s) {
-    summonIndicator(server, s, "alert", "rr:alert", SEAT_Y, 0.55f);
-    summonIndicator(server, s, "speech", "rr:speech", SEAT_Y, 0);
-    summonIndicator(server, s, "mood", "rr:happy", SEAT_Y - 0.05, 0);
+  /** A seat's alert, bubble and mood: text-display glyphs ({@code glyph}) or item models. */
+  private static void summonSeat(TestServerContext server, Seat s, boolean glyph) {
+    if (glyph) {
+      summonGlyph(server, s, "alert", 0xE000, SEAT_Y, 0.55f);
+      summonGlyph(server, s, "speech", 0xE001, SEAT_Y, 0);
+      summonGlyph(server, s, "mood", 0xE003, SEAT_Y + 0.05, 0);
+    } else {
+      summonIndicator(server, s, "alert", "rr:alert", SEAT_Y, 0.55f);
+      summonIndicator(server, s, "speech", "rr:speech", SEAT_Y, 0);
+      summonIndicator(server, s, "mood", "rr:happy", SEAT_Y - 0.05, 0);
+    }
+  }
+
+  /** One indicator glyph, as the December 2026 update spawns them. */
+  private static void summonGlyph(
+      TestServerContext server, Seat s, String part, int glyph, double y, float scale) {
+    run(
+        server,
+        String.format(
+            Locale.ROOT,
+            "summon minecraft:text_display %s %s %s {Tags:[\"%s_%s\",\"%s\"],text:\"%s\",%s}",
+            s.x,
+            y,
+            s.z,
+            s.tag,
+            part,
+            s.tag,
+            new String(Character.toChars(glyph)),
+            transformation(scale)));
   }
 
   private static void summonIndicator(

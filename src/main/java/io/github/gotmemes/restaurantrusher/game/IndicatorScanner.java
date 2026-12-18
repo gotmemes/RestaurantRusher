@@ -14,9 +14,10 @@ import net.minecraft.world.entity.Entity;
 import org.joml.Vector3fc;
 
 /**
- * Collects the seat indicators: {@code item_display} entities whose {@code item_model} is one of
- * the {@code rr:} indicator models, and {@code text_display} entities reading {@code +Ns} or an
- * order tag ({@code #N} in the pack's tag glyphs). Every game object is a {@code minecraft:paper}
+ * Collects the seat indicators: {@code text_display} entities holding one indicator glyph (the
+ * alert, bubble and mood since Mineplex's December 2026 update), an order tag ({@code #N} in the
+ * pack's tag glyphs) or {@code +Ns}, and {@code item_display} entities whose {@code item_model} is
+ * one of the older {@code rr:} indicator models. Every game object is a {@code minecraft:paper}
  * stack with an {@code rr:} model, so the model id is what identifies it, never the item type.
  */
 public final class IndicatorScanner {
@@ -35,12 +36,16 @@ public final class IndicatorScanner {
         }
         IndicatorKind kind = IndicatorKind.fromModel(model.getNamespace(), model.getPath());
         if (kind != null) {
-          out.add(new Indicator(d.getId(), kind, d.getX(), d.getY(), d.getZ(), shown(d, scaleId)));
+          float scale = scale(d, scaleId);
+          out.add(
+              new Indicator(
+                  d.getId(), kind, d.getX(), d.getY(), d.getZ(), shown(scale), -1, false, scale));
         }
       } else if (e instanceof Display.TextDisplay t) {
         String text = t.getText().getString();
         IndicatorKind kind = IndicatorKind.fromText(text);
         if (kind != null) {
+          float scale = scale(t, scaleId);
           out.add(
               new Indicator(
                   t.getId(),
@@ -48,15 +53,21 @@ public final class IndicatorScanner {
                   t.getX(),
                   t.getY(),
                   t.getZ(),
-                  shown(t, scaleId),
-                  IndicatorKind.orderTagNumber(text)));
+                  shown(scale),
+                  IndicatorKind.orderTagNumber(text),
+                  true,
+                  scale));
         }
       }
     }
     return out;
   }
 
-  private static boolean shown(Display d, EntityDataAccessor<Vector3fc> scaleId) {
-    return d.getEntityData().get(scaleId).x() > 0.01f;
+  private static float scale(Display d, EntityDataAccessor<Vector3fc> scaleId) {
+    return d.getEntityData().get(scaleId).x();
+  }
+
+  private static boolean shown(float scale) {
+    return scale > 0.01f;
   }
 }
