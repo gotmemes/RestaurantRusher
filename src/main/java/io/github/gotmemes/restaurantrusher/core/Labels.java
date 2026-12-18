@@ -14,7 +14,8 @@ public final class Labels {
 
   /**
    * {@code 23s} (seconds left to take the order), {@code ...} (being taken), or {@code #7 41s}
-   * (order number and seconds left on its card). {@code ?} / {@code #?} when not known.
+   * (order number and seconds left on its card; {@code #7 ...} until the card's first drop has
+   * measured its timer). {@code ?} / {@code #?} when not known.
    */
   public static String label(CustomerView c, double now, boolean showOrderSeconds) {
     return switch (c.phase()) {
@@ -22,8 +23,8 @@ public final class Labels {
       case ORDERING -> "...";
       case ORDERED -> {
         String n = orderNumber(c);
-        double s = c.secondsLeft(now);
-        yield showOrderSeconds && !Double.isNaN(s) ? n + " " + seconds(s, "") : n;
+        String s = orderSeconds(c, now);
+        yield showOrderSeconds && !s.isEmpty() ? n + " " + s : n;
       }
       default -> "";
     };
@@ -38,6 +39,15 @@ public final class Labels {
   /** {@code #7}, or {@code #?} while the number is not known. */
   private static String orderNumber(CustomerView c) {
     return c.number() > 0 ? "#" + c.number() : "#?";
+  }
+
+  /** The card's seconds left, {@code ...} while its timer is still being measured, or empty. */
+  private static String orderSeconds(CustomerView c, double now) {
+    double s = c.secondsLeft(now);
+    if (Double.isNaN(s)) {
+      return "";
+    }
+    return c.orderSettled() ? seconds(s, "") : "...";
   }
 
   /** Whole seconds, rounded up so "0s" only shows at the very end. */
@@ -65,7 +75,8 @@ public final class Labels {
 
   /**
    * Rows for the customer-list HUD, most urgent first: customers waiting to order count down from
-   * 30 s and orders from their card, so both sort on seconds left; unknown times go last.
+   * 30 s and orders from their card, so both sort on seconds left (a card still being measured on
+   * its guess); unknown times go last.
    */
   public static List<Row> rows(TrackerSnapshot snap, double now, boolean showOrderSeconds) {
     List<CustomerView> sorted = new ArrayList<>(snap.customers());
@@ -88,7 +99,7 @@ public final class Labels {
                 new Row(
                     orderNumber(c),
                     c.dishes().isEmpty() ? "order" : dishes(c.dishes()),
-                    showOrderSeconds ? seconds(c.secondsLeft(now), "") : "",
+                    showOrderSeconds ? orderSeconds(c, now) : "",
                     rgb));
         default -> {}
       }

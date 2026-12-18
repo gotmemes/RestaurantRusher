@@ -174,10 +174,10 @@ public final class RestaurantRusherClientGameTest implements FabricClientGameTes
     expect(a.number() == 1, "seat A is #1: " + a);
     List<ArrowHud.Drawn> frame = frame(context);
     context.takeScreenshot(RestaurantRusherClient.MOD_ID + "_01_ordered");
+    // The scene's card never drains, so the seconds stay "..." (they show after the first drop).
     expect(
-        frame.stream()
-            .anyMatch(d -> !d.onScreen() && d.text().startsWith("#1 ") && d.text().endsWith("s")),
-        "arrow labelled #1 with seconds: " + frame);
+        frame.stream().anyMatch(d -> !d.onScreen() && d.text().equals("#1 ...")),
+        "arrow labelled #1, its seconds still being measured: " + frame);
   }
 
   /**

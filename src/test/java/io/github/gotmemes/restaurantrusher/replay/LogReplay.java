@@ -52,6 +52,9 @@ public final class LogReplay {
   private final Map<Integer, Indicator> entities = new LinkedHashMap<>();
   private final Map<String, String> bars = new HashMap<>();
 
+  /** The order bar's cards as parsed for the latest tick. */
+  private List<OrderCard> lastCards = List.of();
+
   /** Called with each tick's time after its update. */
   private Consumer<Double> afterTick = t -> {};
 
@@ -121,6 +124,7 @@ public final class LogReplay {
         present = true;
       }
     }
+    lastCards = cards;
     tracker.update(t, new ArrayList<>(entities.values()), cards, present);
     afterTick.accept(t);
   }
@@ -230,6 +234,11 @@ public final class LogReplay {
         + " bossbar, "
         + chatLines
         + " chat";
+  }
+
+  /** The cards the tracker got on the latest tick (read it from {@link #afterTick}). */
+  public List<OrderCard> lastCards() {
+    return lastCards;
   }
 
   public int entityLines() {

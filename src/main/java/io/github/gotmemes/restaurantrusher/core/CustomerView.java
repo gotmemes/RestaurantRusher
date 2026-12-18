@@ -18,6 +18,8 @@ import java.util.List;
  * @param snapshotTime tracker time this view was taken
  * @param orderLeftAtSnapshot seconds left on the order card at {@code snapshotTime}, or NaN
  * @param orderLeftFloor least seconds left while the card still shows its current fill
+ * @param orderSettled whether the card's drain rate has been measured; until then its seconds are a
+ *     guess from the dishes, good for sorting but not to show
  * @param cardUrgency the card fill's colour, or {@code null}
  * @param mood the mood icon shown, or {@code null}
  * @param fraction fill / track of the card, or NaN
@@ -34,6 +36,7 @@ public record CustomerView(
     double snapshotTime,
     double orderLeftAtSnapshot,
     double orderLeftFloor,
+    boolean orderSettled,
     Urgency cardUrgency,
     IndicatorKind mood,
     double fraction) {
