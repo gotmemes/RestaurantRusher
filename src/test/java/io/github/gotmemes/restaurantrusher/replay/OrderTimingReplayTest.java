@@ -27,11 +27,12 @@ import org.junit.jupiter.params.provider.ValueSource;
 class OrderTimingReplayTest {
 
   /**
-   * Longest a countdown may stay hidden after its card shows: 3-dish Pizza takes up to 13.1 s of
-   * its ~300. Was 12 until the anchor jitter was raised to a client tick (0.05 s) for live play,
+   * Longest a countdown may stay hidden after its card shows. It waits a number of px, so the
+   * slowest cards wait longest: 3-dish Pizza up to 13.1 s of its ~300, 3-cake Bakery (354–360 s) up
+   * to 14.8 s. Was 12 until the anchor jitter was raised to a client tick (0.05 s) for live play,
    * which waits about one more drop on the biggest cards so the first number is right there too.
    */
-  private static final double MAX_SETTLE_SECONDS = 14;
+  private static final double MAX_SETTLE_SECONDS = 15;
 
   /** Most the first number shown may be off (s). */
   private static final double MAX_FIRST_ERROR = 1.0;
@@ -52,6 +53,7 @@ class OrderTimingReplayTest {
   private static final class Result {
     final Map<Integer, Card> cards = new TreeMap<>();
     final List<String> problems = new ArrayList<>();
+    double startedAt = Double.NaN;
 
     void problem(String p) {
       if (problems.size() < 20) {
@@ -74,6 +76,9 @@ class OrderTimingReplayTest {
     r[0] =
         new LogReplay(tracker)
             .afterTick(t -> {
+              if (Double.isNaN(res.startedAt)) {
+                res.startedAt = t;
+              }
               List<OrderCard> bar = r[0].lastCards();
               for (OrderCard c : bar) {
                 if (c.number() < 0) {
@@ -155,10 +160,15 @@ class OrderTimingReplayTest {
         "rec-20261130-154431.log",
         "rec-20261130-172531.log",
         "rec-20261212-153635.log",
-        "rec-20261212-163024.log"
-        // Not rec-20261212-171049 (Bakery, live): 9 of 10 cards pass, but #12 chocolate cake's
-        // second drop was seen two client ticks late, so its first number is +1.53 s (see
-        // CLAUDE.md, "Not verified yet").
+        "rec-20261212-163024.log",
+        // Live Bakery. 171049's #12 chocolate cake (a drop two client ticks late) was +1.53 s and
+        // 201925's #47 and #99 (lag) +1.37 s and a −2.04 s step, until the anchored rate took the
+        // smaller of the last two drops' rates.
+        "rec-20261130-211021.log", // all expiries; #5 and #7 were +1.2 s
+        "rec-20261130-231032.log", // through Rush Hour
+        "rec-20261212-171049.log",
+        "rec-20261214-194306.log", // Rush Hour into Food Fight, cashed out 5 s later
+        "rec-20261214-201925.log" // Full House, Rush Hour, Food Fight
       })
   void countdownIsRightWhenItShowsAndDoesNotJump(String name) throws Exception {
     Result res = replay(name);
@@ -175,8 +185,10 @@ class OrderTimingReplayTest {
         problems.add("#" + n + ": dishes " + k.first.dishes() + " on a " + track + " px card");
       }
       long timed = k.drops.stream().filter(d -> d[2] == 1).count();
-      if (timed < 6 || k.lastSeen - k.firstSeen > 400) {
-        continue; // too short to know the truth, or two rounds' cards under one number
+      if (timed < 6 || k.lastSeen - k.firstSeen > 400 || k.firstSeen < res.startedAt + 1) {
+        // too short to know the truth, two rounds' cards under one number, or already on the bar
+        // when the recording started (its bubble was never seen)
+        continue;
       }
       if (k.shown.isEmpty()) {
         problems.add("#" + n + " never showed its seconds");

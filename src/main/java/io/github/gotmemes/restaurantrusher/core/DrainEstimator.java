@@ -1,6 +1,7 @@
 package io.github.gotmemes.restaurantrusher.core;
 
 import java.util.ArrayDeque;
+import java.util.Iterator;
 
 /**
  * Seconds left on one order card, from how fast its fill drains.
@@ -15,8 +16,9 @@ import java.util.ArrayDeque;
  *       bubble shows and runs {@code track × rate}. In the readings, the drops put the start {@link
  *       #ANCHOR_LEAD} before the bubble is seen (−0.066 to +0.004 s on 94 cards). The fill drops to
  *       {@code f} when {@code f + 0.5} px are left, so a 1-px drop gives the rate: {@code (dropAt −
- *       start) / (track − f − 0.5)}. The deadline is {@code start + track × rate}. Its error is the
- *       start's jitter times {@code track / (track − f − 0.5)}, so it shrinks with each drop.
+ *       start) / (track − f − 0.5)}, the smallest over the last {@link #ANCHOR_DROPS} drops. The
+ *       deadline is {@code start + track × rate}. Its error is the start's jitter times {@code
+ *       track / (track − f − 0.5)}, so it shrinks with each drop.
  *   <li><b>Windowed</b>, for cards whose start wasn't seen (the mod started mid-round) or whose
  *       anchor didn't fit: rate = time between the oldest and the newest of the last {@link
  *       #WINDOW_DROPS} 1-px drops, divided by the px dropped.
@@ -84,6 +86,16 @@ public final class DrainEstimator {
    * moved one 12 Dec card's first number by +3.8 s.
    */
   static final double LATE_TOLERANCE = 0.15;
+
+  /**
+   * How many of the latest timed drops the anchored rate looks at; it takes the smallest rate they
+   * give. A reading is never early, so a drop seen late (a client tick, or a lag under {@link
+   * #LATE_TOLERANCE}) gives too high a rate; its neighbour corrects it. On the 14 Dec live Bakery
+   * rounds single drops 0.07–0.11 s late moved 3-dish deadlines by +1.4 s and +1.8 s; with 2 every
+   * first number in the 12 recordings is within −0.74..+0.97 s. 3 over-corrects when the start was
+   * seen a little late (one card −1.2 s).
+   */
+  static final int ANCHOR_DROPS = 2;
 
   /** Late drops in a row after which the prediction, not the bar, is taken to be wrong. */
   static final int MAX_LATE_DROPS = 2;
@@ -307,12 +319,21 @@ public final class DrainEstimator {
     return Double.isNaN(r) ? provisionalRate : r;
   }
 
-  /** The rate from the timer start and the latest timed drop; NaN without both. */
+  /**
+   * The rate from the timer start and the latest {@link #ANCHOR_DROPS} timed drops, whichever is
+   * smallest; NaN without a start and a timed drop.
+   */
   public double anchoredRate() {
     if (!anchored() || Double.isNaN(lastTimedAt)) {
       return Double.NaN;
     }
-    return (lastTimedAt - startAt) / (track - lastTimedFill - 0.5);
+    double best = Double.POSITIVE_INFINITY;
+    Iterator<double[]> newestFirst = drops.descendingIterator();
+    for (int i = 0; i < ANCHOR_DROPS && newestFirst.hasNext(); i++) {
+      double[] d = newestFirst.next();
+      best = Math.min(best, (d[0] - startAt) / (track - d[1] - 0.5));
+    }
+    return best;
   }
 
   private double windowRate() {
