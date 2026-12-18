@@ -133,6 +133,44 @@ class CustomerTrackerTest {
     assertEquals(Stage.NORMAL, tracker.stage());
   }
 
+  /** Drains a 1-dish card from fill 35 at {@code rate} s/px between t0 and t1, then removes it. */
+  private void drainCard(int n, Dish dish, double rate, double t0, double t1) {
+    for (double t = t0; t < t1; t += 0.05) {
+      int fill = (int) Math.ceil(35.3 - (t - t0) / rate - 0.5);
+      bar.removeIf(c -> c.number() == n);
+      bar.add(new OrderCard(n, List.of(dish), 36, fill, -1));
+      tick(t);
+    }
+    bar.removeIf(c -> c.number() == n);
+    tick(t1 + CustomerTracker.DRAIN_FORGET + 0.1);
+  }
+
+  /** A Bakery dish (never recorded) learns its timer from its first card. */
+  @Test
+  void learnsAnUntimedDish() {
+    int[] learned = {0};
+    tracker.setOnLearned(() -> learned[0]++);
+    assertEquals(Dish.UNKNOWN_SECONDS, tracker.dishTimers().seconds(Dish.CHOCOLATE_CAKE));
+    drainCard(1, Dish.CHOCOLATE_CAKE, 2.5, 1, 30);
+    assertEquals(1, learned[0]);
+    assertEquals(2.5 * 36, tracker.dishTimers().seconds(Dish.CHOCOLATE_CAKE), 0.5);
+  }
+
+  /** A card that drained in Food Fight (another patience) teaches nothing. */
+  @Test
+  void foodFightCardsDontTeach() {
+    tracker.onChat("Game> FOOD FIGHT! Customers are at 40% patience", 0.5);
+    drainCard(1, Dish.CHOCOLATE_CAKE, 1.0, 1, 15);
+    assertEquals(Dish.UNKNOWN_SECONDS, tracker.dishTimers().seconds(Dish.CHOCOLATE_CAKE));
+  }
+
+  /** Too few px drained (served fast): no lesson. */
+  @Test
+  void shortCardsDontTeach() {
+    drainCard(1, Dish.CHOCOLATE_CAKE, 2.5, 1, 10); // about 3 px
+    assertEquals(Dish.UNKNOWN_SECONDS, tracker.dishTimers().seconds(Dish.CHOCOLATE_CAKE));
+  }
+
   /** A repeated stage line is not a new stage. */
   @Test
   void repeatedStageLineIsIgnored() {

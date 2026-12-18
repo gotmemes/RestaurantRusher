@@ -51,6 +51,9 @@ public final class CustomerTracker {
   /** A card unseen this long is forgotten (the bar briefly disappears when 1–5 is pressed). */
   static final double DRAIN_FORGET = 3.0;
 
+  /** Timed px a card must have drained before it teaches {@link DishTimers} its timer. */
+  static final int LEARN_MIN_PX = 6;
+
   private static final Pattern COMPLETED = Pattern.compile("Order #(\\d+) completed");
   private static final Pattern EXPIRED = Pattern.compile("Order #(\\d+) expired");
 
@@ -62,13 +65,16 @@ public final class CustomerTracker {
 
   private static final String[] ROUND_END = {"Service is over!", "cashed out early"};
 
+  private final DishTimers timers;
+  private Runnable onLearned = () -> {};
+
   private final List<Seat> seats = new ArrayList<>();
 
   /** Ended seats kept briefly so a late completion chat can still correct their number. */
   private final List<Seat> recent = new ArrayList<>();
 
   private final Map<Integer, Seat> byEntity = new HashMap<>();
-  private final Map<Integer, DrainEstimator> drains = new HashMap<>();
+  private final Map<Integer, CardDrain> drains = new HashMap<>();
   private final Map<Integer, OrderCard> cardsByNumber = new HashMap<>();
   private final Set<Integer> seenCards = new HashSet<>();
   private final Map<Integer, Double> unclaimedCards = new LinkedHashMap<>();
@@ -95,6 +101,24 @@ public final class CustomerTracker {
   private boolean barWasPresent;
   private volatile TrackerSnapshot snapshot = TrackerSnapshot.EMPTY;
 
+  public CustomerTracker() {
+    this(new DishTimers());
+  }
+
+  /** A tracker whose cards start from, and teach, {@code timers}. */
+  public CustomerTracker(DishTimers timers) {
+    this.timers = timers;
+  }
+
+  public DishTimers dishTimers() {
+    return timers;
+  }
+
+  /** Called after a finished card has taught {@link #dishTimers()} (e.g. to save them). */
+  public void setOnLearned(Runnable onLearned) {
+    this.onLearned = onLearned != null ? onLearned : () -> {};
+  }
+
   public void setListener(Consumer<TrackerEvent> listener) {
     this.listener = listener != null ? listener : e -> {};
   }
@@ -113,6 +137,7 @@ public final class CustomerTracker {
     seats.clear();
     recent.clear();
     byEntity.clear();
+    drains.values().forEach(this::learnFrom);
     drains.clear();
     cardsByNumber.clear();
     seenCards.clear();
@@ -156,7 +181,13 @@ public final class CustomerTracker {
     if (announced != null) {
       if (announced != stage) {
         stage = announced;
+        double was = patience;
         patience = announced.patienceFrom(plain);
+        if (patience != was) {
+          for (CardDrain d : drains.values()) {
+            d.patienceChanged = true;
+          }
+        }
         listener.accept(
             new TrackerEvent(
                 TrackerEvent.Type.STAGE, now, -1, Double.NaN, Double.NaN, stage.name()));
@@ -363,8 +394,8 @@ public final class CustomerTracker {
       }
       cardsByNumber.put(c.number(), c);
       drains
-          .computeIfAbsent(
-              c.number(), n -> DrainEstimator.forCard(c, c.defaultFullSeconds() * patience))
+          .computeIfAbsent(c.number(), n -> new CardDrain(c, patience, timers))
+          .estimator
           .observe(now, c.fillPx());
       if (seenCards.add(c.number())) {
         if (warm) {
@@ -374,7 +405,30 @@ public final class CustomerTracker {
         }
       }
     }
-    drains.values().removeIf(d -> now - d.lastSeenAt() > DRAIN_FORGET);
+    drains
+        .values()
+        .removeIf(d -> {
+          if (now - d.estimator.lastSeenAt() <= DRAIN_FORGET) {
+            return false;
+          }
+          learnFrom(d);
+          return true;
+        });
+  }
+
+  /**
+   * A card has left the bar (served, expired, or the round ended): if it drained {@link
+   * #LEARN_MIN_PX} at normal patience, its rate teaches its dishes' timers.
+   */
+  private void learnFrom(CardDrain d) {
+    if (d.patienceChanged
+        || d.patience != Stage.NORMAL.patience
+        || d.estimator.measuredPx() < LEARN_MIN_PX) {
+      return;
+    }
+    if (timers.learn(d.dishes, d.estimator.measuredRate() * d.track)) {
+      onLearned.run();
+    }
   }
 
   /** Pairs seats whose mood just showed with cards that just appeared, lowest number first. */
@@ -503,7 +557,8 @@ public final class CustomerTracker {
           continue;
         }
         OrderCard card = s.number >= 0 ? cardsByNumber.get(s.number) : null;
-        DrainEstimator drain = s.number >= 0 ? drains.get(s.number) : null;
+        CardDrain cd = s.number >= 0 ? drains.get(s.number) : null;
+        DrainEstimator drain = cd != null ? cd.estimator : null;
         boolean ordered = shown == Phase.ORDERED;
         views.add(
             new CustomerView(
@@ -531,6 +586,26 @@ public final class CustomerTracker {
   }
 
   private record PendingChat(int number, double time) {}
+
+  /** One card's drain, with what it needs to teach {@link DishTimers} when it leaves the bar. */
+  private static final class CardDrain {
+    final DrainEstimator estimator;
+    final List<Dish> dishes;
+    final int track;
+
+    /** The stage's patience when the card appeared. */
+    final double patience;
+
+    /** The patience changed while the card was open, so its rate may mix two speeds. */
+    boolean patienceChanged;
+
+    CardDrain(OrderCard card, double patience, DishTimers timers) {
+      this.dishes = card.dishes();
+      this.track = DrainEstimator.trackOf(card);
+      this.patience = patience;
+      this.estimator = DrainEstimator.forCard(card, timers.fullSeconds(dishes) * patience);
+    }
+  }
 
   /** One seated customer; indicators are grouped by seat position. */
   private static final class Seat {

@@ -34,15 +34,14 @@ public final class DrainEstimator {
     this.defaultRate = defaultRate;
   }
 
-  /** A rate from a card's dishes: their default full timer spread over its track. */
-  public static DrainEstimator forCard(OrderCard card) {
-    return forCard(card, card.defaultFullSeconds());
+  /** A card whose full timer is expected to be {@code fullSeconds}, spread over its track. */
+  public static DrainEstimator forCard(OrderCard card, double fullSeconds) {
+    return new DrainEstimator(fullSeconds / trackOf(card));
   }
 
-  /** A card whose full timer is expected to be {@code fullSeconds} (e.g. scaled by the stage). */
-  public static DrainEstimator forCard(OrderCard card, double fullSeconds) {
-    int track = card.trackPx() > 0 ? card.trackPx() : ONE_DISH_TRACK_PX;
-    return new DrainEstimator(fullSeconds / track);
+  /** The card's track width, or a 1-dish card's when the track was not read. */
+  public static int trackOf(OrderCard card) {
+    return card.trackPx() > 0 ? card.trackPx() : ONE_DISH_TRACK_PX;
   }
 
   /** Records the card's fill as read at {@code now}; call it on every tick the card is seen. */
@@ -80,6 +79,17 @@ public final class DrainEstimator {
 
   public double lastSeenAt() {
     return lastSeenAt;
+  }
+
+  /** Px between the first and the latest drop: how much drain {@link #measuredRate} spans. */
+  public int measuredPx() {
+    return Double.isNaN(firstDropAt) || Double.isNaN(lastDropAt) ? 0 : firstDropFill - lastDropFill;
+  }
+
+  /** Seconds per px over {@link #measuredPx}, unclamped; NaN before two drops. */
+  public double measuredRate() {
+    int px = measuredPx();
+    return px > 0 ? (lastDropAt - firstDropAt) / px : Double.NaN;
   }
 
   /** Estimated seconds left at {@code now}, never below what the shown fill still guarantees. */
