@@ -95,8 +95,14 @@ public final class CustomerTracker {
 
   private double patience = Stage.NORMAL.patience;
 
-  /** When the patience last changed: a speech bubble before it no longer anchors its card. */
+  /**
+   * When the patience last changed, and what it was before. An order keeps the patience it had at
+   * its speech bubble: the 14 Dec Food Fight cards whose bubble came before the line drained at the
+   * old speed, even when the card showed after it, and those after it at 40%.
+   */
   private double patienceChangedAt = Double.NEGATIVE_INFINITY;
+
+  private double patienceBefore = Stage.NORMAL.patience;
 
   /** False until the first update after a reset: what is seen then was already under way. */
   private boolean warm;
@@ -156,6 +162,7 @@ public final class CustomerTracker {
     stage = Stage.NORMAL;
     patience = Stage.NORMAL.patience;
     patienceChangedAt = Double.NEGATIVE_INFINITY;
+    patienceBefore = Stage.NORMAL.patience;
     snapshot = new TrackerSnapshot(snapshot.time(), false, List.of());
   }
 
@@ -192,14 +199,12 @@ public final class CustomerTracker {
         stage = announced;
         double was = patience;
         patience = announced.patienceFrom(plain);
-        // Open cards kept their speed at every recorded stage change (patience unchanged); only a
-        // patience change (Food Fight) may change them, so only then is their rate re-measured.
+        // Open cards keep their speed at every stage change, Food Fight included (14 Dec: every
+        // open card's next drops came on time), so their anchors and rates stay. Only new orders
+        // get the new patience.
         if (patience != was) {
           patienceChangedAt = now;
-          for (CardDrain d : drains.values()) {
-            d.estimator.stageChanged();
-            d.patienceChanged = true;
-          }
+          patienceBefore = was;
         }
         listener.accept(
             new TrackerEvent(
@@ -420,7 +425,7 @@ public final class CustomerTracker {
       }
       cardsByNumber.put(c.number(), c);
       drains
-          .computeIfAbsent(c.number(), n -> new CardDrain(c, patience, timers))
+          .computeIfAbsent(c.number(), n -> new CardDrain(c, patienceFor(c, now), timers))
           .estimator
           .observe(now, c.fillPx());
       if (seenCards.add(c.number())) {
@@ -443,12 +448,22 @@ public final class CustomerTracker {
   }
 
   /**
+   * The patience a card's timer was set with: the one at its speech bubble, which came a fixed
+   * delay before the card shows. A card that shows just after a patience change was ordered before
+   * it.
+   */
+  private double patienceFor(OrderCard card, double now) {
+    double bubbleAt = now - DrainEstimator.cardShowDelay(DrainEstimator.trackOf(card));
+    return bubbleAt < patienceChangedAt ? patienceBefore : patience;
+  }
+
+  /**
    * Tells each numbered seat's card when its timer started. The estimator drops the anchor if the
    * card's drops don't fit it (a seat matched to the wrong card).
    */
   private void anchorCards() {
     for (Seat s : seats) {
-      if (s.ended || s.number < 0 || !(s.speechAt > patienceChangedAt)) {
+      if (s.ended || s.number < 0) {
         continue;
       }
       CardDrain d = drains.get(s.number);
@@ -464,7 +479,7 @@ public final class CustomerTracker {
    * drop), else the whole-life rate if it spans {@link #LEARN_MIN_PX}.
    */
   private void learnFrom(CardDrain d) {
-    if (d.patienceChanged || d.patience != Stage.NORMAL.patience) {
+    if (d.patience != Stage.NORMAL.patience) {
       return;
     }
     double rate = d.estimator.anchoredRate();
@@ -642,11 +657,8 @@ public final class CustomerTracker {
     final List<Dish> dishes;
     final int track;
 
-    /** The stage's patience when the card appeared. */
+    /** The patience at the card's speech bubble, which its timer keeps. */
     final double patience;
-
-    /** The patience changed while the card was open, so its rate may mix two speeds. */
-    boolean patienceChanged;
 
     CardDrain(OrderCard card, double patience, DishTimers timers) {
       this.dishes = card.dishes();

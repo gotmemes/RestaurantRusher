@@ -94,8 +94,8 @@ class DrainEstimatorTest {
     }
     assertTrue(d.measuredPx() >= 15, "px " + d.measuredPx());
     assertEquals(r, d.measuredRate(), 0.01);
-    d.stageChanged();
-    assertEquals(0, d.measuredPx(), "a stage change starts the measurement again");
+    d.remeasure();
+    assertEquals(0, d.measuredPx(), "remeasuring starts the measurement again");
   }
 
   @Test
@@ -105,9 +105,9 @@ class DrainEstimatorTest {
     assertEquals(55.0 * 0.4 / 36, DrainEstimator.forCard(fries, 55 * 0.4).rate(), 1e-9);
   }
 
-  /** Food Fight speeds up an open fries card 2.5×: two drops later the new rate is in use. */
+  /** A fries card speeds up 2.5× and is re-measured: two drops later the new rate is in use. */
   @Test
-  void followsASpeedUpAfterAStageChange() {
+  void followsASpeedUpAfterRemeasuring() {
     double r1 = 55.0 / 36;
     double r2 = r1 * 0.4;
     double p0 = 30.3;
@@ -118,7 +118,7 @@ class DrainEstimatorTest {
       d.observe(t, fillOf(pxLeft(t, p0, r1, t1, r2)));
     }
     assertEquals(r1, d.rate(), 0.05 * r1);
-    d.stageChanged();
+    d.remeasure();
     for (; t < t1 + 2 * r2 + 0.1; t += TICK) {
       d.observe(t, fillOf(pxLeft(t, p0, r1, t1, r2)));
     }
@@ -286,8 +286,8 @@ class DrainEstimatorTest {
     assertFalse(d.settled());
     d.observe(2.5, 32);
     assertTrue(d.settled());
-    d.stageChanged();
-    assertTrue(d.settled(), "a stage change keeps the measured rate");
+    d.remeasure();
+    assertTrue(d.settled(), "remeasuring keeps the measured rate");
   }
 
   /** A start 8 s off (another seat's bubble) doesn't fit the first reading: it is dropped. */
@@ -319,9 +319,9 @@ class DrainEstimatorTest {
     assertEquals(r, d.rate(), 0.05 * r);
   }
 
-  /** Food Fight may speed up an open card: its start no longer predicts the deadline. */
+  /** After a re-measure (a fill cut) the start no longer predicts the deadline. */
   @Test
-  void stageChangeDropsTheAnchor() {
+  void remeasureDropsTheAnchor() {
     double r = 1.40;
     DrainEstimator d = new DrainEstimator(55.0 / 36, 36);
     d.setStart(SEEN);
@@ -329,7 +329,7 @@ class DrainEstimatorTest {
       d.observe(t, anchoredFill(t, r));
     }
     assertTrue(d.anchored());
-    d.stageChanged();
+    d.remeasure();
     assertFalse(d.anchored());
     assertEquals(r, d.rate(), 0.02 * r, "the measured rate stays provisional");
   }

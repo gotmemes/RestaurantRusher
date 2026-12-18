@@ -11,9 +11,11 @@ import java.util.regex.Pattern;
  * <p>{@link #patience} is the card timer as a share of the normal stage's. It is only the starting
  * guess for a new card: {@link DrainEstimator} measures the real rate. Heating Up, Full House and
  * Rush Hour are 1.0, although their lines say patience drops: in the recordings (Diner 19 Nov,
- * Pizza 30 Nov 2026) neither new nor open cards changed speed in those stages. Food Fight is 0.4,
- * from its own line ("Customers are at 40% patience"); it has not been recorded. The 30 s to take
- * an order is the same in every stage.
+ * Pizza 30 Nov, Bakery 30 Nov and 14 Dec 2026) neither new nor open cards changed speed in those
+ * stages. Food Fight is 0.4, read from its line ("Customers are at 40% patience"; recorded 14 Dec
+ * on Bakery): orders whose speech bubble came after the line got a 48 s chocolate cake (normally
+ * ~119 s), while cards already open, and one ordered just before the line whose card showed after
+ * it, kept their speed. The 30 s to take an order is the same in every stage.
  */
 public enum Stage {
   NORMAL(null, 1.0),
