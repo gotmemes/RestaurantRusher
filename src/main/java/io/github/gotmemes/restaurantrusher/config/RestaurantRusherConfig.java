@@ -1,6 +1,8 @@
 package io.github.gotmemes.restaurantrusher.config;
 
 import io.github.gotmemes.restaurantrusher.RestaurantRusherClient;
+import io.github.gotmemes.restaurantrusher.core.Urgency;
+import io.github.gotmemes.restaurantrusher.core.UrgencyColours;
 import io.github.gotmemes.restaurantrusher.util.Messages;
 import org.polyfrost.compose.render.PolyColor;
 import org.polyfrost.oneconfig.api.config.v1.Config;
@@ -20,6 +22,7 @@ public final class RestaurantRusherConfig extends Config {
 
   public static final String GENERAL = "General";
   public static final String LABELS = "Label Style";
+  public static final String COLOURS = "Urgency Colours";
   public static final String FIRST_PERSON = "First Person";
 
   // Not named "enabled": that clashed with a base-class field in OneConfig v0.
@@ -116,6 +119,30 @@ public final class RestaurantRusherConfig extends Config {
           "In first person, labels over the customers you can see shrink with distance, so the"
               + " nearest ones stand out.")
   public static boolean scaleLabelsByDistance = true;
+
+  // --- Urgency Colours: the arrows, labels and customer list. They default to the order card's
+  // own colours; the take-order countdown uses the same three for 30 s.
+
+  @Color(
+      title = "Plenty Of Time",
+      category = GENERAL,
+      subcategory = COLOURS,
+      description = "More than half the time left (the card's green).")
+  public static PolyColor greenColor = new PolyColor(0xFF000000 | Urgency.GREEN.cardRgb);
+
+  @Color(
+      title = "Running Low",
+      category = GENERAL,
+      subcategory = COLOURS,
+      description = "Half the time left or less (the card's yellow).")
+  public static PolyColor yellowColor = new PolyColor(0xFF000000 | Urgency.YELLOW.cardRgb);
+
+  @Color(
+      title = "About To Expire",
+      category = GENERAL,
+      subcategory = COLOURS,
+      description = "15 % of the time left or less (the card's red).")
+  public static PolyColor redColor = new PolyColor(0xFF000000 | Urgency.RED.cardRgb);
 
   // --- Label Style: the arrow labels and the labels over seats. They move with the customers, so
   // they can't be styled in the HUD editor like the customer list; these mirror its text options.
@@ -221,6 +248,11 @@ public final class RestaurantRusherConfig extends Config {
   @Override
   protected void onInitialized(Tree tree) {
     KeybindManager.refreshMinecraftBinding(toggleKey);
+  }
+
+  /** The colour pickers' current values (ARGB). */
+  public static UrgencyColours urgencyColours() {
+    return new UrgencyColours(greenColor.getArgb(), yellowColor.getArgb(), redColor.getArgb());
   }
 
   /** Flips the arrows switch through its property (so an open GUI follows), saves, and reports. */

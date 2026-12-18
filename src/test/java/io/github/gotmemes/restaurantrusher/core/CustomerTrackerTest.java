@@ -114,7 +114,8 @@ class CustomerTrackerTest {
   }
 
   private static OrderCard card(int n, int fill) {
-    return new OrderCard(n, List.of(Dish.FRIES), 36, fill, Urgency.fromFraction(fill / 36.0).rgb);
+    return new OrderCard(
+        n, List.of(Dish.FRIES), 36, fill, Urgency.fromFraction(fill / 36.0).cardRgb);
   }
 
   private CustomerView only() {
@@ -594,9 +595,9 @@ class CustomerTrackerTest {
     tick(1);
     b.alertShown = true;
     tick(20);
-    List<Labels.Row> rows = Labels.rows(tracker.snapshot(), 25, true);
+    List<Labels.Row> rows = Labels.rows(tracker.snapshot(), 25, true, UrgencyColours.DEFAULT);
     assertEquals(List.of("6s", "25s"), rows.stream().map(Labels.Row::time).toList());
-    assertEquals(Urgency.YELLOW.rgb, rows.get(0).rgb());
+    assertEquals(UrgencyColours.DEFAULT.yellow(), rows.get(0).argb());
   }
 
   /**

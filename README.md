@@ -12,6 +12,8 @@ that provides a helper HUD in tracking orders and customers.
 - Customers on screen get the same label over their seat. In first person, nearer customers' labels
   are bigger.
 - A movable HUD lists all of them.
+- Green, yellow and red follow the order card's colours. You can pick your own colours for all
+  three in the settings.
 
 Supports Mineplex's December 2026 update, including the new Peppermint Parlor map.
 

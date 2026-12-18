@@ -1,7 +1,9 @@
 package io.github.gotmemes.restaurantrusher.core;
 
 /**
- * Green / yellow / red, in the order card's own colours so the mod matches the game.
+ * Green / yellow / red: how urgent a customer is. {@link #cardRgb} is the order card's own fill
+ * colour, used to recognise the card; what the mod draws comes from {@link UrgencyColours} (the
+ * colour pickers, defaulting to these).
  *
  * <p>The card turns yellow at about 50 % of its time left and red at about 15 %; the mood icon
  * changes (happy → neutral → angry) 0–1 s before the card does. The 30 s "take the order" countdown
@@ -15,16 +17,17 @@ public enum Urgency {
   private static final double YELLOW_FRACTION = 0.50;
   private static final double RED_FRACTION = 0.15;
 
-  public final int rgb;
+  /** The card's fill colour at this urgency (RGB, verified unchanged after the December update). */
+  public final int cardRgb;
 
-  Urgency(int rgb) {
-    this.rgb = rgb;
+  Urgency(int cardRgb) {
+    this.cardRgb = cardRgb;
   }
 
   /** The urgency whose card colour this is, or {@code null} for any other colour. */
   public static Urgency fromCardColour(int rgb) {
     for (Urgency u : values()) {
-      if (u.rgb == rgb) {
+      if (u.cardRgb == rgb) {
         return u;
       }
     }

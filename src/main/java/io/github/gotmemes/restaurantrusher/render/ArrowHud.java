@@ -6,6 +6,7 @@ import io.github.gotmemes.restaurantrusher.config.RestaurantRusherConfig;
 import io.github.gotmemes.restaurantrusher.core.CustomerView;
 import io.github.gotmemes.restaurantrusher.core.Labels;
 import io.github.gotmemes.restaurantrusher.core.TrackerSnapshot;
+import io.github.gotmemes.restaurantrusher.core.UrgencyColours;
 import io.github.gotmemes.restaurantrusher.game.ChefLocator;
 import java.util.ArrayList;
 import java.util.List;
@@ -74,9 +75,9 @@ public final class ArrowHud implements HudElement {
   private static final float DISTANCE_MAX = 1.5f;
   private static final float DISTANCE_STEP = 0.05f;
 
-  /** One drawn marker, kept for the game test. */
+  /** One drawn marker, kept for the game test; {@code argb} is its colour. */
   public record Drawn(
-      int seatId, boolean onScreen, float x, float y, float angle, String text, int rgb) {}
+      int seatId, boolean onScreen, float x, float y, float angle, String text, int argb) {}
 
   /** What to draw for one customer this frame. */
   private record Marker(
@@ -164,6 +165,7 @@ public final class ArrowHud implements HudElement {
     float arrowScale = RestaurantRusherConfig.arrowScale;
     float radius = ARROW_SIZE / 2f * arrowScale;
     Font font = mc.font;
+    UrgencyColours colours = RestaurantRusherConfig.urgencyColours();
 
     float ox;
     float oy;
@@ -244,7 +246,7 @@ public final class ArrowHud implements HudElement {
       }
       CustomerView c = customers.get(p.index());
       String text = texts.get(p.index());
-      int argb = 0xFF000000 | Labels.rgb(c, now);
+      int argb = Labels.argb(c, now, colours);
       LabelStyle st = style;
       float[] half = halfs.get(p.index());
       if (p.onScreen() && scaleByDistance) {
@@ -257,8 +259,7 @@ public final class ArrowHud implements HudElement {
               ? ArrowLayout.ringLabelCentre(p, radius, half[0], half[1], width, height)
               : ArrowLayout.labelCentre(p, radius, half[0], half[1], width, height);
       markers.add(new Marker(p.onScreen(), p.x(), p.y(), p.angle(), at[0], at[1], text, argb, st));
-      drawn.add(
-          new Drawn(c.seatId(), p.onScreen(), p.x(), p.y(), p.angle(), text, argb & 0xFFFFFF));
+      drawn.add(new Drawn(c.seatId(), p.onScreen(), p.x(), p.y(), p.angle(), text, argb));
     }
 
     boolean pixelArrows = RestaurantRusherConfig.arrowStyle == ArrowStyle.PIXEL;

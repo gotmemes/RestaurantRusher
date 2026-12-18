@@ -9,7 +9,7 @@ import io.github.gotmemes.restaurantrusher.config.LabelFont
 import io.github.gotmemes.restaurantrusher.config.RestaurantRusherConfig
 import io.github.gotmemes.restaurantrusher.config.TextEffect
 import io.github.gotmemes.restaurantrusher.core.Labels
-import io.github.gotmemes.restaurantrusher.core.Urgency
+import io.github.gotmemes.restaurantrusher.core.UrgencyColours
 import io.github.gotmemes.restaurantrusher.render.LabelStyle
 import io.github.gotmemes.restaurantrusher.render.MarkerPainter
 import net.minecraft.client.Minecraft
@@ -25,7 +25,8 @@ import org.polyfrost.oneconfig.api.hud.v1.Hud
 
 /**
  * Every waiting customer as a OneConfig HUD, most urgent first:
- * `#7  burger+lettuce, fries  41s` or `new  waiting to order  23s`, in the order card's colours.
+ * `#7  burger+lettuce, fries  41s` or `new  waiting to order  23s`, in the urgency colours from
+ * the mod's colour pickers.
  * Rows come from [Labels.rows] (pure Java, shared with the arrows). Position, scale, background and
  * the text options (font, bold, shadow, full shadow, shadow colour) are OneConfig's HUD settings;
  * the text is drawn by [MarkerPainter], like the arrow labels. "Show Customer List HUD" on the
@@ -37,6 +38,9 @@ import org.polyfrost.oneconfig.api.hud.v1.Hud
 class CustomerListHud : Hud(ID, "Restaurant Rush Customers", Hud.Category.INFO) {
 
     private var rows by mutableStateOf<List<Labels.Row>>(emptyList())
+
+    /** The colour pickers' values, so the HUD editor's preview rows follow them too. */
+    private var colours by mutableStateOf(UrgencyColours.DEFAULT)
 
     /** The style last painted, so a change in the HUD editor repaints the recorded canvas. */
     private var paintedStyle: LabelStyle? = null
@@ -52,15 +56,22 @@ class CustomerListHud : Hud(ID, "Restaurant Rush Customers", Hud.Category.INFO) 
 
     override fun update(): Boolean {
         val snap = RestaurantRusherClient.tracker().snapshot()
+        val palette = RestaurantRusherConfig.urgencyColours()
         val fresh = if (snap.active()) {
-            Labels.rows(snap, RestaurantRusherClient.now(), RestaurantRusherConfig.showOrderSeconds)
+            Labels.rows(
+                snap,
+                RestaurantRusherClient.now(),
+                RestaurantRusherConfig.showOrderSeconds,
+                palette,
+            )
         } else {
             emptyList()
         }
         val style = style()
-        if (fresh != rows || style != paintedStyle) {
+        if (fresh != rows || style != paintedStyle || palette != colours) {
             rows = fresh
             paintedStyle = style
+            colours = palette
             contentChanged()
         }
         return true
@@ -92,7 +103,7 @@ class CustomerListHud : Hud(ID, "Restaurant Rush Customers", Hud.Category.INFO) 
         /* radius = */ 0f,
     )
 
-    /** Not consulted in the HUD editor, where [PREVIEW] stands in for an empty list. */
+    /** Not consulted in the HUD editor, where [preview] stands in for an empty list. */
     override fun shouldShow(): Boolean =
         RestaurantRusherConfig.showCustomerList
             && rows.isNotEmpty()
@@ -108,7 +119,7 @@ class CustomerListHud : Hud(ID, "Restaurant Rush Customers", Hud.Category.INFO) 
 
     @Composable
     override fun Content() {
-        val list = rows.ifEmpty { PREVIEW }
+        val list = rows.ifEmpty { preview(colours) }
         val style = style()
         val whoW = list.maxOf { MarkerPainter.textSize(it.who, style)[0] }
         val whatW = list.maxOf { MarkerPainter.textSize(it.what, style)[0] }
@@ -133,10 +144,11 @@ class CustomerListHud : Hud(ID, "Restaurant Rush Customers", Hud.Category.INFO) 
         private const val GAP = 6f
         private const val DIM = 0xFFBBBBBB.toInt()
 
-        private val PREVIEW = listOf(
-            Labels.Row("new", "waiting to order", "4s", Urgency.RED.rgb),
-            Labels.Row("#7", "onion rings", "23s", Urgency.YELLOW.rgb),
-            Labels.Row("#8", "burger+lettuce, fries", "96s", Urgency.GREEN.rgb),
+        /** Sample rows for the HUD editor, in the current colours. */
+        private fun preview(colours: UrgencyColours) = listOf(
+            Labels.Row("new", "waiting to order", "4s", colours.red()),
+            Labels.Row("#7", "hot chocolate", "23s", colours.yellow()),
+            Labels.Row("#8", "christmas pudding, roast potatoes", "96s", colours.green()),
         )
 
         private fun paint(
@@ -153,7 +165,7 @@ class CustomerListHud : Hud(ID, "Restaurant Rush Customers", Hud.Category.INFO) 
         ) {
             var top = y
             for (row in list) {
-                val colour = row.rgb or (0xFF shl 24)
+                val colour = row.argb
                 MarkerPainter.text(ctx, row.who, x, top, colour, style)
                 MarkerPainter.text(ctx, row.what, x + whoW + gap, top, DIM, style)
                 // Right-align the time column.
