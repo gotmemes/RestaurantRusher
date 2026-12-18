@@ -136,4 +136,75 @@ class OrderBarParserTest {
     // Pizza ingredient icons are not dishes.
     assertEquals(null, Dish.fromGlyph(0xE09E));
   }
+
+  /** The card-start glyph's dish count: {@code E011}–{@code E013} = 1–3. */
+  private static void assertDishCount(int expected, OrderCard c) {
+    assertEquals(expected, c.dishes().size(), "#" + c.number() + " " + c.dishes());
+    assertEquals(expected, (c.trackPx() + 1) / 35, "#" + c.number() + " track " + c.trackPx());
+  }
+
+  @Test
+  void decemberExpandedCardHasOneDish() throws Exception {
+    // 153635 at 34.74: #1 christmas pudding, expanded with its four ingredient slots.
+    List<OrderCard> cards = parse("dec-153635-34.74.json");
+    assertEquals(1, cards.size());
+    OrderCard c = cards.get(0);
+    assertEquals(1, c.number());
+    assertEquals(List.of(Dish.CHRISTMAS_PUDDING), c.dishes());
+    assertEquals(36, c.trackPx());
+    assertEquals(35, c.fillPx());
+    assertEquals(Urgency.GREEN.rgb, c.fillColour());
+  }
+
+  @Test
+  void decemberTwoDishCardSkipsIngredients() throws Exception {
+    // 153635 at 457.58: #21 pudding (4 slots) then roast potatoes (1 slot, its potato).
+    List<OrderCard> cards = parse("dec-153635-457.58.json");
+    assertEquals(1, cards.size());
+    OrderCard c = cards.get(0);
+    assertEquals(21, c.number());
+    assertEquals(List.of(Dish.CHRISTMAS_PUDDING, Dish.ROAST_POTATOES), c.dishes());
+    assertEquals(71, c.trackPx());
+    assertEquals(69, c.fillPx());
+    assertDishCount(2, c);
+  }
+
+  @Test
+  void decemberCardsWithEmptySlots() throws Exception {
+    // 161741 at 0.41: #21 pudding, #22 gingerbread man (a slot with only a status glyph), #23
+    // hot chocolate.
+    List<OrderCard> cards = parse("dec-161741-0.41.json");
+    assertEquals(List.of(21, 22, 23), cards.stream().map(OrderCard::number).toList());
+    assertEquals(List.of(Dish.CHRISTMAS_PUDDING), cards.get(0).dishes());
+    assertEquals(List.of(Dish.GINGERBREAD_MAN), cards.get(1).dishes());
+    assertEquals(List.of(Dish.HOT_CHOCOLATE), cards.get(2).dishes());
+    for (OrderCard c : cards) {
+      assertDishCount(1, c);
+    }
+  }
+
+  /** An ingredient glyph that is another map's dish never counts, in a slot or past the count. */
+  @Test
+  void ingredientThatLooksLikeADishIsIgnored() {
+    int slot = 0xE01E;
+    int highlighted = 0xE1F7;
+    int fries = Dish.FRIES.glyph;
+    // One dish card: pudding, then slots holding "fries" glyphs, then a stray "fries".
+    String bar =
+        CodePoints.of(
+            0xE011,
+            0xE021,
+            0xE023,
+            Dish.CHRISTMAS_PUDDING.glyph,
+            slot,
+            fries,
+            0xE1FA,
+            highlighted,
+            fries,
+            0xF082,
+            0xE1FB,
+            fries);
+    List<OrderCard> cards = OrderBarParser.parse(bar);
+    assertEquals(List.of(Dish.CHRISTMAS_PUDDING), cards.get(0).dishes());
+  }
 }

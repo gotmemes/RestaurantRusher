@@ -21,6 +21,12 @@ import java.util.List;
  *       order number.
  *   <li>Dish glyphs are listed in {@link Dish}; everything else (spacers, ingredient slots, the 1–5
  *       expanded card's text) is ignored.
+ *   <li>Since Mineplex's December 2026 update every card is expanded: after each dish come its
+ *       ingredient slots, each opened by a slot glyph ({@code U+E01E}–{@code E020}, or the
+ *       highlighted frame {@code U+E1F7}) and holding an ingredient glyph plus status glyphs
+ *       ({@code U+E1F2}–{@code E1FC}), or only status glyphs. A glyph right after a slot glyph is
+ *       an ingredient and never counts as a dish, even when it is another map's dish glyph; and a
+ *       card never takes more dishes than its start glyph says.
  * </ul>
  *
  * <p>Input is the name flattened to code points with each one's colour (-1 when unknown), so the
@@ -39,6 +45,11 @@ public final class OrderBarParser {
   private static final int HASH = 0xE021;
   private static final int DIGIT_0 = 0xE022;
   private static final int DIGIT_9 = 0xE02B;
+  private static final int SLOT_FIRST = 0xE01E;
+  private static final int SLOT_LAST = 0xE020;
+  private static final int SLOT_HIGHLIGHTED = 0xE1F7;
+  private static final int SPACER_FIRST = 0xF000;
+  private static final int SPACER_LAST = 0xF0FF;
 
   private OrderBarParser() {}
 
@@ -74,7 +85,7 @@ public final class OrderBarParser {
         if (card != null) {
           cards.add(card.build());
         }
-        card = new CardBuilder();
+        card = new CardBuilder(1 + (cp - CARD_FIRST) % 3);
         continue;
       }
       if (card == null) {
@@ -86,6 +97,15 @@ public final class OrderBarParser {
         // Keeps an open run open; outside a run it is just a spacer.
       } else {
         card.endRun();
+        if (cp >= SPACER_FIRST && cp <= SPACER_LAST) {
+          // Spacers move the pen: they end a number, but don't separate a slot from its ingredient.
+          card.readingNumber = false;
+          continue;
+        }
+        boolean inSlot =
+            (card.previous >= SLOT_FIRST && card.previous <= SLOT_LAST)
+                || card.previous == SLOT_HIGHLIGHTED;
+        card.previous = cp;
         if (cp == HASH) {
           card.number = 0;
           card.readingNumber = true;
@@ -97,8 +117,8 @@ public final class OrderBarParser {
           continue;
         }
         card.readingNumber = false;
-        Dish dish = Dish.fromGlyph(cp);
-        if (dish != null) {
+        Dish dish = inSlot ? null : Dish.fromGlyph(cp);
+        if (dish != null && card.dishes.size() < card.maxDishes) {
           card.dishes.add(dish);
         }
       }
@@ -111,11 +131,22 @@ public final class OrderBarParser {
 
   private static final class CardBuilder {
     final List<Dish> dishes = new ArrayList<>();
+
+    /** How many dishes the card's start glyph says it has: {@code E011}–{@code E013} = 1–3. */
+    final int maxDishes;
+
     final List<int[]> runs = new ArrayList<>(); // {px, colour}
     int[] open;
     int number = -1;
     int digits;
     boolean readingNumber;
+
+    /** The last glyph read that is not a bar piece or a spacer, or -1. */
+    int previous = -1;
+
+    CardBuilder(int maxDishes) {
+      this.maxDishes = maxDishes;
+    }
 
     void barPiece(int px, int colour) {
       // A colour change also starts a new run (track grey → fill colour), when colours are known.
