@@ -213,7 +213,10 @@ public final class RestaurantRusherClientGameTest implements FabricClientGameTes
    * First person: the camera is the player. Seat B (south) and seat C (north) are off screen to
    * either side while facing west, so each gets a ring arrow at the ring's radius, B's on the left
    * and C's on the right, also looking straight up. Looking almost straight down, B (5.7 blocks
-   * away, 8.6 below) comes into view and gets its seat label; C stays on the right.
+   * away, 8.6 below) comes into view and gets its seat label; C stays on the right. B's label,
+   * about 10 blocks from the eye, is drawn larger than Label Size, and at exactly Label Size with
+   * "Scale Labels By Distance" off; C's ring label is never scaled. With "Show Ring Arrows" off,
+   * only B's seat label is left there.
    */
   private static void checkFirstPerson(ClientGameTestContext context, TestServerContext server) {
     run(server, "execute as @a run spectate");
@@ -257,6 +260,34 @@ public final class RestaurantRusherClientGameTest implements FabricClientGameTes
         }
       }
     }
+
+    // Still at pitch 85: B on screen, C off it.
+    float size = RestaurantRusherConfig.labelScale;
+    int b = seat(snapshot(context), B).seatId();
+    List<ArrowHud.Drawn> scaled = frame(context);
+    expect(
+        scaled.stream().allMatch(d -> d.onScreen() == (d.seatId() == b))
+            && scaled.stream()
+                .allMatch(d -> d.onScreen() ? d.scale() > size + 0.04f : d.scale() == size),
+        "with distance scaling, B's seat label (~10 blocks) is larger than Label Size "
+            + size
+            + " and C's ring label isn't scaled: "
+            + scaled);
+    context.runOnClient(mc -> RestaurantRusherConfig.scaleLabelsByDistance = false);
+    List<ArrowHud.Drawn> unscaled = frame(context);
+    context.takeScreenshot(RestaurantRusherClient.MOD_ID + "_09_first_person_unscaled");
+    context.runOnClient(mc -> RestaurantRusherConfig.scaleLabelsByDistance = true);
+    expect(
+        unscaled.size() == 2 && unscaled.stream().allMatch(d -> d.scale() == size),
+        "without distance scaling every label is Label Size " + size + ": " + unscaled);
+
+    context.runOnClient(mc -> RestaurantRusherConfig.showRingArrows = false);
+    List<ArrowHud.Drawn> seatOnly = frame(context);
+    context.takeScreenshot(RestaurantRusherClient.MOD_ID + "_09_first_person_no_ring");
+    context.runOnClient(mc -> RestaurantRusherConfig.showRingArrows = true);
+    expect(
+        seatOnly.size() == 1 && seatOnly.get(0).seatId() == b && seatOnly.get(0).onScreen(),
+        "without ring arrows only seat B's seat label is drawn: " + seatOnly);
   }
 
   private static void checkOrdered(ClientGameTestContext context) {
