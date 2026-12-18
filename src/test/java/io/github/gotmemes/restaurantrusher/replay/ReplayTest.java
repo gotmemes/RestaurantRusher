@@ -179,6 +179,16 @@ class ReplayTest {
       problems.add(
           "untaken customers: " + left + ", expected one at (3.5, -32.34) leaving at 270.24");
     }
+    // The recorded stage lines (the old wording) are both recognised, at their chat times.
+    List<TrackerEvent> stages =
+        events.stream().filter(e -> e.type() == TrackerEvent.Type.STAGE).toList();
+    if (stages.size() != 2
+        || !stages.get(0).detail().equals("HEATING_UP")
+        || !near(stages.get(0).time(), 172.29, TIME_TOLERANCE)
+        || !stages.get(1).detail().equals("FULL_HOUSE")
+        || !near(stages.get(1).time(), 315.16, TIME_TOLERANCE)) {
+      problems.add("stages: " + stages + ", expected HEATING_UP at 172.29, FULL_HOUSE at 315.16");
+    }
     assertTrue(problems.isEmpty(), String.join("\n", problems));
 
     // Just before the cash-out: #22 and #23 open, one customer still waiting to order.

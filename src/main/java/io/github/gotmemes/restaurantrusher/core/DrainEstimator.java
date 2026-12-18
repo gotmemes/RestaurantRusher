@@ -36,8 +36,13 @@ public final class DrainEstimator {
 
   /** A rate from a card's dishes: their default full timer spread over its track. */
   public static DrainEstimator forCard(OrderCard card) {
+    return forCard(card, card.defaultFullSeconds());
+  }
+
+  /** A card whose full timer is expected to be {@code fullSeconds} (e.g. scaled by the stage). */
+  public static DrainEstimator forCard(OrderCard card, double fullSeconds) {
     int track = card.trackPx() > 0 ? card.trackPx() : ONE_DISH_TRACK_PX;
-    return new DrainEstimator(card.defaultFullSeconds() / track);
+    return new DrainEstimator(fullSeconds / track);
   }
 
   /** Records the card's fill as read at {@code now}; call it on every tick the card is seen. */

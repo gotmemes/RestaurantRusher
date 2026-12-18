@@ -27,6 +27,11 @@ public record TrackerEvent(Type type, double time, int number, double x, double 
     /** The expiry chat named this order. */
     EXPIRED,
     /** The alert hid without the order being taken. {@code time} is when it hid. */
-    LEFT_UNTAKEN
+    LEFT_UNTAKEN,
+    /**
+     * A stage line arrived; {@code detail} is the {@link Stage} name. It is not about a seat, so
+     * {@code number} is -1 and {@code x}, {@code z} are NaN.
+     */
+    STAGE
   }
 }

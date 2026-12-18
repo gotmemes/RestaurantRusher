@@ -84,7 +84,9 @@ public final class RestaurantRusherClient implements ClientModInitializer {
   }
 
   private static void log(TrackerEvent e) {
-    if (e.type() == TrackerEvent.Type.NUMBER_FIXED) {
+    if (e.type() == TrackerEvent.Type.STAGE) {
+      LOGGER.info("Stage: {}", e.detail());
+    } else if (e.type() == TrackerEvent.Type.NUMBER_FIXED) {
       LOGGER.info(
           "Order number corrected to #{} at ({}, {}): {}", e.number(), e.x(), e.z(), e.detail());
     } else {
