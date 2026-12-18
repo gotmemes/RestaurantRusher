@@ -6,7 +6,11 @@ that provides a helper HUD in tracking orders and customers.
 - Arrows at the screen edge point at every seated customer.
   - Before the order is taken, an arrow shows the seconds left to take it.
   - Once it's taken, it shows the order number and the seconds left on it (`#7 41s`).
-- Customers on screen get the same label over their seat.
+- In first person (Mineplex's "First Person" preference), the arrows sit on a ring around your
+  crosshair instead: top means ahead, bottom means behind you, and the sides mean turn that way.
+  They follow the way you face, so they stay right while you look down at a station.
+- Customers on screen get the same label over their seat. In first person, nearer customers' labels
+  are bigger.
 - A movable HUD lists all of them.
 
 Supports Mineplex's December 2026 update, including the new Peppermint Parlor map.

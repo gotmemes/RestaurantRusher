@@ -79,6 +79,26 @@ public final class ArrowMotion {
       List<float[]> labelHalfs,
       float dtSeconds,
       float tau) {
+    return update(
+        track, track, originX, originY, targets, keys, minGap, labelHalfs, dtSeconds, tau);
+  }
+
+  /**
+   * As {@link #update(ArrowLayout.Track, float, float, List, int[], float, List, float, float)},
+   * with a separate {@code view} deciding which targets are on screen (the screen, when the arrows
+   * sit on a ring around the crosshair).
+   */
+  public List<ArrowLayout.Placed> update(
+      ArrowLayout.Track track,
+      ArrowLayout.Track view,
+      float originX,
+      float originY,
+      List<ArrowLayout.Target> targets,
+      int[] keys,
+      float minGap,
+      List<float[]> labelHalfs,
+      float dtSeconds,
+      float tau) {
     ArrowLayout.Memory memory =
         new ArrowLayout.Memory() {
           @Override
@@ -94,7 +114,7 @@ public final class ArrowMotion {
           }
         };
     List<ArrowLayout.Placed> placed =
-        ArrowLayout.layout(track, originX, originY, targets, minGap, labelHalfs, memory);
+        ArrowLayout.layout(track, view, originX, originY, targets, minGap, labelHalfs, memory);
 
     float p = track.perimeter();
     boolean resized = Math.abs(p - perimeter) > 0.5f;

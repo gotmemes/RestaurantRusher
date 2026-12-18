@@ -3,6 +3,8 @@ package io.github.gotmemes.restaurantrusher.render;
 import io.github.gotmemes.restaurantrusher.RestaurantRusherClient;
 import io.github.gotmemes.restaurantrusher.config.LabelFont;
 import io.github.gotmemes.restaurantrusher.config.TextEffect;
+import java.util.HashMap;
+import java.util.Map;
 import net.minecraft.client.Minecraft;
 import org.polyfrost.compose.render.PolyColor;
 import org.polyfrost.compose.render.PolyFont;
@@ -28,7 +30,9 @@ public final class MarkerPainter {
   private static final float POPPINS_SIZE = 8;
 
   private static boolean poppinsBroken;
-  private static PolyFont cachedFont;
+
+  /** Poppins by name and size: distance-scaled labels draw several sizes in one frame. */
+  private static final Map<String, PolyFont> FONTS = new HashMap<>();
 
   private MarkerPainter() {}
 
@@ -154,12 +158,7 @@ public final class MarkerPainter {
   private static PolyFont poppins(LabelStyle st) {
     String name = st.bold() ? "poppins-bold" : "poppins";
     float size = POPPINS_SIZE * st.scale();
-    PolyFont f = cachedFont;
-    if (f == null || !f.getName().equals(name) || f.getSize() != size) {
-      f = new PolyFont(name, size);
-      cachedFont = f;
-    }
-    return f;
+    return FONTS.computeIfAbsent(name + "@" + size, k -> new PolyFont(name, size));
   }
 
   private static void poppinsFailed(Throwable t) {

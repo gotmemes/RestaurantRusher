@@ -30,6 +30,10 @@ import org.polyfrost.compose.render.RenderContext;
  * screen (usually below it, behind your chef), with the label just inside it; customers on screen
  * get the label over their seat instead.
  *
+ * <p>In first person (Mineplex's preference; the camera is your own player) the arrows sit on a
+ * ring around the crosshair instead, each pointing the way to turn ({@link Bearing}: top = ahead,
+ * bottom = behind you), with the label outside it; seat labels can shrink with distance.
+ *
  * <p>Labels and the smooth arrow are drawn with OneConfig's renderer through PolyCompose's {@link
  * InlinePolyCanvas} (OneConfig 1.9.5+), in the "Label Style" options. If that ever fails, the
  * element falls back to plain vanilla drawing for the rest of the session.
@@ -57,6 +61,19 @@ public final class ArrowHud implements HudElement {
   private static final int BACKDROP_TOP = 6;
   private static final int BACKDROP_BOTTOM = 5;
 
+  /**
+   * In first person, a seat label's scale is {@code sqrt(DISTANCE_REF / distance)} (blocks), within
+   * {@link #DISTANCE_MIN}..{@link #DISTANCE_MAX}, rounded to {@link #DISTANCE_STEP} so only a few
+   * Poppins sizes are ever built. Customers sit 4–35 blocks from your eyes (median 20, 12 Dec
+   * Peppermint round); the square root spreads the sizes over that whole range (5 blocks 1.5×, 12
+   * 1×, 20 0.75×, 33 0.6×) instead of flooring everything past arm's length.
+   */
+  private static final float DISTANCE_REF = 12;
+
+  private static final float DISTANCE_MIN = 0.6f;
+  private static final float DISTANCE_MAX = 1.5f;
+  private static final float DISTANCE_STEP = 0.05f;
+
   /** One drawn marker, kept for the game test. */
   public record Drawn(
       int seatId, boolean onScreen, float x, float y, float angle, String text, int rgb) {}
@@ -70,15 +87,20 @@ public final class ArrowHud implements HudElement {
       float labelX,
       float labelY,
       String text,
-      int argb) {}
+      int argb,
+      LabelStyle style) {}
 
   private final ScreenProjector projector = new ScreenProjector();
   private final ArrowMotion motion = new ArrowMotion();
   private volatile List<Drawn> lastFrame = List.of();
   private volatile long calls;
+  private volatile boolean lastRing;
   private long lastNanos;
   private volatile boolean canvasBroken;
   private volatile long canvasFrames;
+
+  /** Whether the last frame laid the arrows out on the first-person ring. */
+  private boolean ringMode;
 
   private ArrowHud() {}
 
@@ -90,6 +112,11 @@ public final class ArrowHud implements HudElement {
   /** How many times this element has run; vanilla skips it entirely under F1. */
   public long calls() {
     return calls;
+  }
+
+  /** True if the last frame drew first person's ring around the crosshair. */
+  public boolean lastFrameRing() {
+    return lastRing;
   }
 
   /** True once a frame has been drawn with OneConfig's renderer and it has never failed. */
@@ -120,29 +147,61 @@ public final class ArrowHud implements HudElement {
     int height = g.guiHeight();
     Camera camera = mc.gameRenderer.mainCamera();
     projector.begin(camera, width, height);
+    float partial = camera.getCameraEntityPartialTicks(deltaTracker);
 
-    // The chef where it is drawn this frame (the same partial tick as the camera), not its
-    // last tick position: that one steps 20 times a second and swings every arrow with it.
-    boolean originKnown = false;
-    float ox = 0;
-    float oy = 0;
-    Entity chef = ChefLocator.ownChef(mc);
-    if (chef != null) {
-      Vec3 pos = chef.getPosition(camera.getCameraEntityPartialTicks(deltaTracker));
-      ArrowLayout.Target c = projector.project(pos.x, pos.y + 1.0, pos.z);
-      if (c.inFront()) {
-        originKnown = true;
-        ox = c.x();
-        oy = c.y();
-      }
+    // Mineplex's first-person preference leaves the camera on your own player; otherwise it is on
+    // the overhead rig over your chef. Switching drops the easing, so nothing glides between the
+    // ring and the edge.
+    Entity player = mc.player;
+    boolean ring = player != null && mc.getCameraEntity() == player;
+    if (ring != ringMode) {
+      motion.reset();
+      ringMode = ring;
     }
-    float[] origin = motion.origin(originKnown, ox, oy, width, height);
 
     boolean useCanvas = !canvasBroken;
     LabelStyle style = LabelStyle.fromConfig();
     float arrowScale = RestaurantRusherConfig.arrowScale;
     float radius = ARROW_SIZE / 2f * arrowScale;
     Font font = mc.font;
+
+    float ox;
+    float oy;
+    ArrowLayout.Track track;
+    ArrowLayout.Track view;
+    Vec3 me = null;
+    if (ring) {
+      // The ring is laid out from its exact centre: only a ray from there leaves at the bearing.
+      ox = width / 2f;
+      oy = height / 2f;
+      track = ArrowLayout.Track.ring(ox, oy, RestaurantRusherConfig.ringRadius);
+      view = ArrowLayout.track(width, height, RestaurantRusherConfig.edgeMargin + radius, 0);
+      me = player.getPosition(partial);
+    } else {
+      // The chef where it is drawn this frame (the same partial tick as the camera), not its
+      // last tick position: that one steps 20 times a second and swings every arrow with it.
+      boolean originKnown = false;
+      float cx = 0;
+      float cy = 0;
+      Entity chef = ChefLocator.ownChef(mc);
+      if (chef != null) {
+        Vec3 pos = chef.getPosition(partial);
+        ArrowLayout.Target c = projector.project(pos.x, pos.y + 1.0, pos.z);
+        if (c.inFront()) {
+          originKnown = true;
+          cx = c.x();
+          cy = c.y();
+        }
+      }
+      float[] origin = motion.origin(originKnown, cx, cy, width, height);
+      ox = origin[0];
+      oy = origin[1];
+      track =
+          ArrowLayout.track(
+              width, height, RestaurantRusherConfig.edgeMargin + radius, CORNER_RADII * radius);
+      view = track;
+    }
+
     List<CustomerView> customers = snap.customers();
     int n = customers.size();
     List<ArrowLayout.Target> targets = new ArrayList<>(n);
@@ -151,23 +210,23 @@ public final class ArrowHud implements HudElement {
     int[] keys = new int[n];
     for (int i = 0; i < n; i++) {
       CustomerView c = customers.get(i);
-      targets.add(projector.project(c.x(), c.y() + LABEL_LIFT, c.z()));
+      ArrowLayout.Target t = projector.project(c.x(), c.y() + LABEL_LIFT, c.z());
+      if (ring) {
+        float[] dir = Bearing.screenDir(c.x() - me.x, c.z() - me.z, camera.yRot());
+        t = ArrowLayout.Target.bearing(t.inFront(), t.x(), t.y(), dir[0], dir[1]);
+      }
+      targets.add(t);
       String text = Labels.label(c, now, RestaurantRusherConfig.showOrderSeconds);
       texts.add(text);
-      halfs.add(
-          useCanvas
-              ? MarkerPainter.labelHalfs(text, style)
-              : vanillaLabelHalfs(font, text, style.scale()));
+      halfs.add(halfs(useCanvas, font, text, style));
       keys[i] = c.seatId();
     }
-    ArrowLayout.Track track =
-        ArrowLayout.track(
-            width, height, RestaurantRusherConfig.edgeMargin + radius, CORNER_RADII * radius);
     List<ArrowLayout.Placed> placed =
         motion.update(
             track,
-            origin[0],
-            origin[1],
+            view,
+            ox,
+            oy,
             targets,
             keys,
             2 * radius + 2,
@@ -175,6 +234,8 @@ public final class ArrowHud implements HudElement {
             dt,
             RestaurantRusherConfig.arrowSmoothing / 1000f);
 
+    boolean scaleByDistance = ring && RestaurantRusherConfig.scaleLabelsByDistance;
+    Vec3 eye = camera.position();
     List<Marker> markers = new ArrayList<>(placed.size());
     List<Drawn> drawn = new ArrayList<>(placed.size());
     for (ArrowLayout.Placed p : placed) {
@@ -184,9 +245,18 @@ public final class ArrowHud implements HudElement {
       CustomerView c = customers.get(p.index());
       String text = texts.get(p.index());
       int argb = 0xFF000000 | Labels.rgb(c, now);
+      LabelStyle st = style;
       float[] half = halfs.get(p.index());
-      float[] at = ArrowLayout.labelCentre(p, radius, half[0], half[1], width, height);
-      markers.add(new Marker(p.onScreen(), p.x(), p.y(), p.angle(), at[0], at[1], text, argb));
+      if (p.onScreen() && scaleByDistance) {
+        double d = eye.distanceTo(new Vec3(c.x(), c.y() + LABEL_LIFT, c.z()));
+        st = style.withScale(distanceScale(d));
+        half = halfs(useCanvas, font, text, st);
+      }
+      float[] at =
+          ring && !p.onScreen()
+              ? ArrowLayout.ringLabelCentre(p, radius, half[0], half[1], width, height)
+              : ArrowLayout.labelCentre(p, radius, half[0], half[1], width, height);
+      markers.add(new Marker(p.onScreen(), p.x(), p.y(), p.angle(), at[0], at[1], text, argb, st));
       drawn.add(
           new Drawn(c.seatId(), p.onScreen(), p.x(), p.y(), p.angle(), text, argb & 0xFFFFFF));
     }
@@ -211,7 +281,7 @@ public final class ArrowHud implements HudElement {
                     MarkerPainter.arrow(
                         ctx, m.x(), m.y(), m.angle(), ARROW_SIZE * arrowScale, m.argb(), style);
                   }
-                  MarkerPainter.label(ctx, m.text(), m.labelX(), m.labelY(), m.argb(), style);
+                  MarkerPainter.label(ctx, m.text(), m.labelX(), m.labelY(), m.argb(), m.style());
                 }
               } finally {
                 ctx.restore();
@@ -223,12 +293,27 @@ public final class ArrowHud implements HudElement {
         canvasBroken = true;
         RestaurantRusherClient.LOGGER.error(
             "OneConfig's renderer failed; arrow labels fall back to vanilla drawing", t);
-        vanilla(g, font, markers, arrowScale, style.scale(), !pixelArrows);
+        vanilla(g, font, markers, arrowScale, !pixelArrows);
       }
     } else {
-      vanilla(g, font, markers, arrowScale, style.scale(), true);
+      vanilla(g, font, markers, arrowScale, true);
     }
+    lastRing = ring;
     lastFrame = List.copyOf(drawn);
+  }
+
+  /** A first-person seat label's scale factor at {@code distance} blocks. */
+  static float distanceScale(double distance) {
+    float f =
+        ArrowLayout.clamp(
+            (float) Math.sqrt(DISTANCE_REF / Math.max(distance, 0.1)), DISTANCE_MIN, DISTANCE_MAX);
+    return Math.round(f / DISTANCE_STEP) * DISTANCE_STEP;
+  }
+
+  private static float[] halfs(boolean useCanvas, Font font, String text, LabelStyle st) {
+    return useCanvas
+        ? MarkerPainter.labelHalfs(text, st)
+        : vanillaLabelHalfs(font, text, st.scale());
   }
 
   /** The fallback: sprite arrows and plain text over a square backdrop. */
@@ -237,13 +322,12 @@ public final class ArrowHud implements HudElement {
       Font font,
       List<Marker> markers,
       float arrowScale,
-      float labelScale,
       boolean withArrows) {
     if (withArrows) {
       spriteArrows(g, markers, arrowScale);
     }
     for (Marker m : markers) {
-      label(g, font, m.text(), m.labelX(), m.labelY(), m.argb(), labelScale);
+      label(g, font, m.text(), m.labelX(), m.labelY(), m.argb(), m.style().scale());
     }
   }
 

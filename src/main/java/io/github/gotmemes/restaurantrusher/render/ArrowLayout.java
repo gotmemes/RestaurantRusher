@@ -7,7 +7,9 @@ import java.util.List;
 /**
  * Where each customer marker goes on screen: a label over the customer when it is on screen, else
  * an arrow on a rounded track just inside the screen edge, on the line from the origin (your chef)
- * towards the customer. Pure math in GUI pixels (y down), so it is unit-tested without the game.
+ * towards the customer. In first person the track is instead a ring around the crosshair ({@link
+ * Track#ring}) and each arrow points along the customer's bearing ({@link Target#bearing}). Pure
+ * math in GUI pixels (y down), so it is unit-tested without the game.
  *
  * <p>Everything that moves is continuous, so nothing jumps when the chef or camera moves a little.
  * The track has rounded corners, so arrows glide around them. A label's size along the track
@@ -42,7 +44,8 @@ public final class ArrowLayout {
    * A projected target.
    *
    * @param inFront the point is in front of the camera; {@code x, y} are its screen position
-   * @param dirX screen direction (y down) when it is behind the camera plane
+   * @param dirX screen direction (y down) its arrow takes when it is off screen; (0, 0) = the line
+   *     from the origin to {@code x, y}
    */
   public record Target(boolean inFront, float x, float y, float dirX, float dirY) {
 
@@ -50,8 +53,22 @@ public final class ArrowLayout {
       return new Target(true, x, y, 0, 0);
     }
 
+    /** Behind the camera plane: only a screen direction is known. */
     public static Target behind(float dirX, float dirY) {
       return new Target(false, 0, 0, dirX, dirY);
+    }
+
+    /**
+     * A projected point whose off-screen arrow points along a fixed direction ({@link
+     * Bearing#screenDir}) instead of from the origin; {@code x, y} only decide whether it is on
+     * screen.
+     */
+    public static Target bearing(boolean inFront, float x, float y, float dirX, float dirY) {
+      return new Target(inFront, x, y, dirX, dirY);
+    }
+
+    boolean hasDirection() {
+      return dirX * dirX + dirY * dirY >= 1e-6f;
     }
   }
 
@@ -104,9 +121,25 @@ public final class ArrowLayout {
   }
 
   /**
+   * {@link #layout(Track, Track, float, float, List, float, List, Memory)} with the track as view.
+   */
+  public static List<Placed> layout(
+      Track track,
+      float originX,
+      float originY,
+      List<Target> targets,
+      float minGap,
+      List<float[]> labelHalfs,
+      Memory memory) {
+    return layout(track, track, originX, originY, targets, minGap, labelHalfs, memory);
+  }
+
+  /**
    * Places every target for one frame: an on-screen label, or an edge arrow on {@code track}
-   * pointing from the origin towards it.
+   * pointing from the origin towards it (or along its own direction, when it has one).
    *
+   * @param view a target in front of the camera inside this is on screen and gets its label; the
+   *     edge track itself, or the screen when the arrows sit on a ring
    * @param minGap least distance between two edge arrows along the track
    * @param labelHalfs per target {half width, half height} of its label, or {@code null}: edge
    *     arrows are also spaced so their labels don't overlap
@@ -115,6 +148,7 @@ public final class ArrowLayout {
    */
   public static List<Placed> layout(
       Track track,
+      Track view,
       float originX,
       float originY,
       List<Target> targets,
@@ -129,12 +163,13 @@ public final class ArrowLayout {
     for (int i = 0; i < targets.size(); i++) {
       Target t = targets.get(i);
       if (t.inFront()
-          && track.contains(t.x(), t.y(), mem.wasOnScreen(i) ? 0 : ON_SCREEN_HYSTERESIS)) {
+          && view.contains(t.x(), t.y(), mem.wasOnScreen(i) ? 0 : ON_SCREEN_HYSTERESIS)) {
         out.add(new Placed(i, true, t.x(), t.y(), 0, Float.NaN, -1));
         continue;
       }
-      float dx = t.inFront() ? t.x() - o[0] : t.dirX();
-      float dy = t.inFront() ? t.y() - o[1] : t.dirY();
+      boolean fromOrigin = t.inFront() && !t.hasDirection();
+      float dx = fromOrigin ? t.x() - o[0] : t.dirX();
+      float dy = fromOrigin ? t.y() - o[1] : t.dirY();
       if (dx * dx + dy * dy < 1e-6f) {
         dx = 0;
         dy = 1;
@@ -169,6 +204,21 @@ public final class ArrowLayout {
     }
     x = clamp(x, textHalfW + SCREEN_MARGIN, width - textHalfW - SCREEN_MARGIN);
     y = clamp(y, textHalfH + SCREEN_MARGIN, height - textHalfH - SCREEN_MARGIN);
+    return new float[] {x, y};
+  }
+
+  /**
+   * Centre of a ring arrow's label: pushed outwards along the arrow ({@link Placed#angle}), past
+   * its tip, so the crosshair inside the ring stays clear. Kept fully on screen.
+   */
+  public static float[] ringLabelCentre(
+      Placed p, float arrowRadius, float textHalfW, float textHalfH, float width, float height) {
+    float c = (float) Math.cos(p.angle());
+    float s = (float) Math.sin(p.angle());
+    float push = arrowRadius + ARROW_LABEL_GAP + textHalfW * Math.abs(c) + textHalfH * Math.abs(s);
+    float x = clamp(p.x() + c * push, textHalfW + SCREEN_MARGIN, width - textHalfW - SCREEN_MARGIN);
+    float y =
+        clamp(p.y() + s * push, textHalfH + SCREEN_MARGIN, height - textHalfH - SCREEN_MARGIN);
     return new float[] {x, y};
   }
 
@@ -237,6 +287,14 @@ public final class ArrowLayout {
       }
     }
 
+    // If the whole loop can't hold every arrow at full spacing (many customers on a small ring),
+    // squeeze all the gaps alike so the chain still fits once round instead of overlapping itself.
+    float total = 0;
+    for (int m = 0; m < n; m++) {
+      total += need(minGap, extent[order[m]], extent[order[(m + 1) % n]]);
+    }
+    float squeeze = n > 1 && total > perimeter ? perimeter / total : 1;
+
     float[] at = new float[n];
     for (int m = 0; m < n; m++) {
       at[m] = pos[order[m]];
@@ -245,7 +303,7 @@ public final class ArrowLayout {
     for (int m = 1; m <= n; m++) {
       boolean pushed = false;
       if (m < n) {
-        float need = Math.max(minGap, extent[order[m - 1]] + extent[order[m]] + LABEL_SPACING);
+        float need = squeeze * need(minGap, extent[order[m - 1]], extent[order[m]]);
         if (at[m] - at[m - 1] < need) {
           at[m] = at[m - 1] + need;
           pushed = true;
@@ -274,6 +332,11 @@ public final class ArrowLayout {
     }
   }
 
+  /** Least distance along the track between two neighbouring arrows with these label extents. */
+  private static float need(float minGap, float extentA, float extentB) {
+    return Math.max(minGap, extentA + extentB + LABEL_SPACING);
+  }
+
   static float clamp(float v, float lo, float hi) {
     return v < lo ? lo : Math.min(v, hi);
   }
@@ -296,6 +359,15 @@ public final class ArrowLayout {
     private final float a;
     private final float b;
     private final float arc;
+
+    /**
+     * A circle of radius {@code r} around (cx, cy): a rounded square whose corners are rounded by
+     * half its side, so it is all arcs. Its {@code s} starts at the top and runs clockwise.
+     */
+    public static Track ring(float cx, float cy, float r) {
+      float radius = Math.max(r, 1);
+      return new Track(cx - radius, cy - radius, cx + radius, cy + radius, radius);
+    }
 
     Track(float left, float top, float right, float bottom, float radius) {
       this.left = left;

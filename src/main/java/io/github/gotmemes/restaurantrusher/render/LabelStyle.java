@@ -34,6 +34,24 @@ public record LabelStyle(
     int backgroundArgb,
     float radius) {
 
+  /** This style with its text scale multiplied by {@code factor}. */
+  public LabelStyle withScale(float factor) {
+    return factor == 1
+        ? this
+        : new LabelStyle(
+            font,
+            effect,
+            effectArgb,
+            shadowDx,
+            shadowDy,
+            vanillaShadow,
+            bold,
+            scale * factor,
+            background,
+            backgroundArgb,
+            radius);
+  }
+
   /** The arrow labels' style, from the mod's "Label Style" options. */
   public static LabelStyle fromConfig() {
     return new LabelStyle(
