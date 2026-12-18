@@ -99,6 +99,15 @@ public final class RestaurantRusherConfig extends Config {
   // --- First Person: Mineplex's first-person preference puts the camera on your own player, so
   // the arrows point from the crosshair on a ring instead of from your chef to the screen edge.
 
+  @Switch(
+      title = "Show Ring Arrows",
+      category = GENERAL,
+      subcategory = FIRST_PERSON,
+      description =
+          "In first person, customers you can't see get an arrow on a ring around the crosshair."
+              + " Off: only the customers you can see get a label, over their seat.")
+  public static boolean showRingArrows = true;
+
   @Slider(
       title = "Ring Radius (px)",
       min = 30,
@@ -116,8 +125,8 @@ public final class RestaurantRusherConfig extends Config {
       category = GENERAL,
       subcategory = FIRST_PERSON,
       description =
-          "In first person, labels over the customers you can see shrink with distance, so the"
-              + " nearest ones stand out.")
+          "In first person, labels over the customers you can see get smaller the farther away"
+              + " they are: Label Size at 12 blocks, up to 1.5x close up, down to 0.6x far away.")
   public static boolean scaleLabelsByDistance = true;
 
   // --- Urgency Colours: the arrows, labels and customer list. They default to the order card's
@@ -228,11 +237,13 @@ public final class RestaurantRusherConfig extends Config {
           "labelBackground",
           "labelBackgroundColor",
           "labelRadius",
+          "showRingArrows",
           "ringRadius",
           "scaleLabelsByDistance"
         }) {
       addDependency(option, "showArrows");
     }
+    addDependency("ringRadius", "showRingArrows");
     addDependency("labelBackgroundColor", "labelBackground");
     addDependency("labelRadius", "labelBackground");
     hideIf("labelEffectColor", () -> labelEffect == TextEffect.NONE);

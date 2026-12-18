@@ -33,7 +33,8 @@ import org.polyfrost.compose.render.RenderContext;
  *
  * <p>In first person (Mineplex's preference; the camera is your own player) the arrows sit on a
  * ring around the crosshair instead, each pointing the way to turn ({@link Bearing}: top = ahead,
- * bottom = behind you), with the label outside it; seat labels can shrink with distance.
+ * bottom = behind you), with the label outside it; seat labels can shrink with distance. "Show Ring
+ * Arrows" off drops the ring (arrows and their labels) and keeps only the seat labels.
  *
  * <p>Labels and the smooth arrow are drawn with OneConfig's renderer through PolyCompose's {@link
  * InlinePolyCanvas} (OneConfig 1.9.5+), in the "Label Style" options. If that ever fails, the
@@ -75,9 +76,19 @@ public final class ArrowHud implements HudElement {
   private static final float DISTANCE_MAX = 1.5f;
   private static final float DISTANCE_STEP = 0.05f;
 
-  /** One drawn marker, kept for the game test; {@code argb} is its colour. */
+  /**
+   * One drawn marker, kept for the game test; {@code argb} is its colour and {@code scale} its
+   * label's text scale.
+   */
   public record Drawn(
-      int seatId, boolean onScreen, float x, float y, float angle, String text, int argb) {}
+      int seatId,
+      boolean onScreen,
+      float x,
+      float y,
+      float angle,
+      String text,
+      int argb,
+      float scale) {}
 
   /** What to draw for one customer this frame. */
   private record Marker(
@@ -237,11 +248,12 @@ public final class ArrowHud implements HudElement {
             RestaurantRusherConfig.arrowSmoothing / 1000f);
 
     boolean scaleByDistance = ring && RestaurantRusherConfig.scaleLabelsByDistance;
+    boolean ringArrows = !ring || RestaurantRusherConfig.showRingArrows;
     Vec3 eye = camera.position();
     List<Marker> markers = new ArrayList<>(placed.size());
     List<Drawn> drawn = new ArrayList<>(placed.size());
     for (ArrowLayout.Placed p : placed) {
-      if (p.onScreen() && !RestaurantRusherConfig.showOnScreenLabels) {
+      if (p.onScreen() ? !RestaurantRusherConfig.showOnScreenLabels : !ringArrows) {
         continue;
       }
       CustomerView c = customers.get(p.index());
@@ -259,7 +271,8 @@ public final class ArrowHud implements HudElement {
               ? ArrowLayout.ringLabelCentre(p, radius, half[0], half[1], width, height)
               : ArrowLayout.labelCentre(p, radius, half[0], half[1], width, height);
       markers.add(new Marker(p.onScreen(), p.x(), p.y(), p.angle(), at[0], at[1], text, argb, st));
-      drawn.add(new Drawn(c.seatId(), p.onScreen(), p.x(), p.y(), p.angle(), text, argb));
+      drawn.add(
+          new Drawn(c.seatId(), p.onScreen(), p.x(), p.y(), p.angle(), text, argb, st.scale()));
     }
 
     boolean pixelArrows = RestaurantRusherConfig.arrowStyle == ArrowStyle.PIXEL;
