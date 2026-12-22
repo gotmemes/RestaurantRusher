@@ -11,11 +11,13 @@ import io.github.gotmemes.restaurantrusher.game.OrderBarReader;
 import io.github.gotmemes.restaurantrusher.hud.CustomerListHud;
 import io.github.gotmemes.restaurantrusher.render.ArrowHud;
 import io.github.gotmemes.restaurantrusher.util.AlertSounds;
+import io.github.gotmemes.restaurantrusher.util.PlayerFonts;
 import java.io.IOException;
 import java.nio.file.Path;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallback;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLevelEvents;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
@@ -76,6 +78,9 @@ public final class RestaurantRusherClient implements ClientModInitializer {
     });
     ClientLevelEvents.AFTER_CLIENT_LEVEL_CHANGE.register((client, level) -> TRACKER.leaveWorld());
     ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> TRACKER.leaveWorld());
+
+    // OneConfig lists added fonts only once its HUD editor opens; our font dropdown needs them too.
+    ClientLifecycleEvents.CLIENT_STARTED.register(client -> PlayerFonts.rescan());
 
     HudElementRegistry.attachElementAfter(
         VanillaHudElements.MISC_OVERLAYS,

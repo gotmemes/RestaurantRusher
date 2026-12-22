@@ -34,7 +34,7 @@ Put the jar in your `mods` folder along with:
 
 - [Fabric Loader](https://fabricmc.net/use/) and [Fabric API](https://modrinth.com/mod/fabric-api)
 - [Fabric Language Kotlin](https://modrinth.com/mod/fabric-language-kotlin)
-- [OneConfig](https://polyfrost.org/projects/oneconfig/) 1.9.5 or newer
+- [OneConfig](https://polyfrost.org/projects/oneconfig/) 1.11.1 or newer
 
 ## Building
 

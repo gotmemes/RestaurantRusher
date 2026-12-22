@@ -43,8 +43,8 @@ import org.polyfrost.compose.render.RenderContext;
  * <p>Markers are drawn farthest first, so where labels overlap the nearest customer's is on top.
  *
  * <p>Labels and the smooth arrow are drawn with OneConfig's renderer through PolyCompose's {@link
- * InlinePolyCanvas} (OneConfig 1.9.5+), in the "Label Style" options. If that ever fails, the
- * element falls back to plain vanilla drawing for the rest of the session.
+ * InlinePolyCanvas}, in the "Label Style" options. If that ever fails, the element falls back to
+ * plain vanilla drawing for the rest of the session.
  *
  * <p>Registered right after vanilla's misc overlays, so the crosshair, hotbar and the rest of the
  * HUD draw over the markers, and F1 hides them all.
@@ -57,15 +57,12 @@ public final class ArrowHud implements HudElement {
       Identifier.fromNamespaceAndPath(RestaurantRusherClient.MOD_ID, "arrow");
   private static final int ARROW_SIZE = 16;
 
-  /** Labels float this far above the seat indicator (blocks). */
-  private static final double LABEL_LIFT = 0.6;
-
   /** The track's corners are rounded by this many arrow radii, so arrows glide round them. */
   private static final float CORNER_RADII = 3;
 
   // The fallback label's backdrop: colour, padding beside the text, and its extent above and below
   // the label's centre (GUI pixels before the label scale).
-  private static final int BACKDROP = 0x90000000;
+  private static final int BACKDROP = 0x80000000;
   private static final int BACKDROP_PAD_X = 2;
   private static final int BACKDROP_TOP = 6;
   private static final int BACKDROP_BOTTOM = 5;
@@ -241,7 +238,8 @@ public final class ArrowHud implements HudElement {
     int[] keys = new int[n];
     for (int i = 0; i < n; i++) {
       CustomerView c = customers.get(i);
-      ArrowLayout.Target t = projector.project(c.x(), c.y() + LABEL_LIFT, c.z());
+      ArrowLayout.Target t =
+          projector.project(c.x(), c.y() + RestaurantRusherConfig.labelHeight, c.z());
       if (ring) {
         float[] dir = Bearing.screenDir(c.x() - me.x, c.z() - me.z, camera.yRot());
         t = ArrowLayout.Target.bearing(t.inFront(), t.x(), t.y(), dir[0], dir[1]);
@@ -328,14 +326,7 @@ public final class ArrowHud implements HudElement {
                   }
                   if (m.zoomed()) {
                     MarkerPainter.zoomedLabel(
-                        ctx,
-                        m.text(),
-                        m.labelX(),
-                        m.labelY(),
-                        m.argb(),
-                        m.style(),
-                        m.zoom(),
-                        guiScale);
+                        ctx, m.text(), m.labelX(), m.labelY(), m.argb(), m.style(), m.zoom());
                   } else {
                     MarkerPainter.label(
                         ctx, m.text(), m.labelX(), m.labelY(), m.argb(), m.style(), guiScale);
@@ -362,7 +353,7 @@ public final class ArrowHud implements HudElement {
 
   /** Blocks from {@code eye} to the point over the seat where the customer's label floats. */
   private static double labelDistance(Vec3 eye, CustomerView c) {
-    return eye.distanceTo(new Vec3(c.x(), c.y() + LABEL_LIFT, c.z()));
+    return eye.distanceTo(new Vec3(c.x(), c.y() + RestaurantRusherConfig.labelHeight, c.z()));
   }
 
   /** A first-person seat label's scale factor at {@code distance} blocks. */
