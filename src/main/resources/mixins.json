@@ -5,7 +5,8 @@
   "compatibilityLevel": "JAVA_25",
   "client": [
     "BossHealthOverlayAccessor",
-    "DisplayAccessor"
+    "DisplayAccessor",
+    "EntityRenderDispatcherMixin"
   ],
   "injectors": {
     "defaultRequire": 1
