@@ -19,6 +19,7 @@ import io.github.gotmemes.restaurantrusher.core.UrgencyColours;
 import io.github.gotmemes.restaurantrusher.game.ChefLocator;
 import io.github.gotmemes.restaurantrusher.game.IndicatorScanner;
 import io.github.gotmemes.restaurantrusher.game.OrderBarReader;
+import io.github.gotmemes.restaurantrusher.hud.CustomerListHud;
 import io.github.gotmemes.restaurantrusher.render.ArrowHud;
 import io.github.gotmemes.restaurantrusher.util.AlertSounds;
 import java.util.List;
@@ -36,6 +37,7 @@ import net.minecraft.server.bossevents.CustomBossEvent;
 import net.minecraft.util.RandomSource;
 import org.polyfrost.compose.mc.McGlyphs;
 import org.polyfrost.compose.render.PolyColor;
+import org.polyfrost.oneconfig.api.hud.v1.HudManager;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -166,6 +168,7 @@ public final class RestaurantRusherClientGameTest implements FabricClientGameTes
       shootUnderVanillaHud(context, server);
       checkHiddenUnderF1(context);
       checkCommandToggle(context);
+      checkMasterToggle(context);
       checkConfigCommand(context);
       checkAlertSounds(context);
     }
@@ -505,6 +508,39 @@ public final class RestaurantRusherClientGameTest implements FabricClientGameTes
         RestaurantRusherConfig.showArrows,
         "/" + RestaurantRusherClient.MOD_ID + " turns arrows back on");
     expect(!frame(context).isEmpty(), "markers back on");
+  }
+
+  /**
+   * The master toggle is the one OneConfig's card shows. Off, it hides the markers and the customer
+   * list and the arrows command changes nothing; on again, both are back mid-round.
+   */
+  private static void checkMasterToggle(ClientGameTestContext context) {
+    expect(
+        Boolean.TRUE.equals(
+            context.computeOnClient(mc ->
+                RestaurantRusherConfig.INSTANCE
+                    .getTree()
+                    .getProp("modEnabled")
+                    .getMetadata("masterToggle"))),
+        "OneConfig sees the master toggle");
+    expect(listShown(context), "the customer list shows while the mod is on");
+    context.runOnClient(mc -> RestaurantRusherConfig.modEnabled = false);
+    context.waitTicks(3);
+    expect(nothingDrawn(context), "nothing drawn with the mod off");
+    expect(!listShown(context), "no customer list with the mod off");
+    typeCommand(context, RestaurantRusherClient.MOD_ID);
+    context.waitTicks(3);
+    expect(RestaurantRusherConfig.showArrows, "the arrows switch stays put with the mod off");
+    context.takeScreenshot(RestaurantRusherClient.MOD_ID + "_13_mod_off");
+    context.runOnClient(mc -> RestaurantRusherConfig.modEnabled = true);
+    context.waitTicks(3);
+    expect(!frame(context).isEmpty() && listShown(context), "everything back with the mod on");
+  }
+
+  private static boolean listShown(ClientGameTestContext context) {
+    return context.computeOnClient(mc ->
+        HudManager.instances().stream()
+            .anyMatch(h -> h instanceof CustomerListHud && h.shouldShow()));
   }
 
   private static void checkConfigCommand(ClientGameTestContext context) {

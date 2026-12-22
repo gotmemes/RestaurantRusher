@@ -13,6 +13,7 @@ import org.polyfrost.oneconfig.api.config.v1.annotations.Button;
 import org.polyfrost.oneconfig.api.config.v1.annotations.Color;
 import org.polyfrost.oneconfig.api.config.v1.annotations.Dropdown;
 import org.polyfrost.oneconfig.api.config.v1.annotations.Keybind;
+import org.polyfrost.oneconfig.api.config.v1.annotations.MasterToggle;
 import org.polyfrost.oneconfig.api.config.v1.annotations.Slider;
 import org.polyfrost.oneconfig.api.config.v1.annotations.Switch;
 import org.polyfrost.oneconfig.api.config.v1.annotations.Text;
@@ -28,6 +29,12 @@ public final class RestaurantRusherConfig extends Config {
   public static final String COLOURS = "Urgency Colours";
   public static final String FIRST_PERSON = "First Person";
   public static final String SOUND = "Urgency Sound";
+
+  /**
+   * The switch on the mod's OneConfig card: off hides the arrows, labels and customer list and
+   * silences the urgency sound. Customers are still tracked, so switching it on mid-round works.
+   */
+  @MasterToggle public static boolean modEnabled = true;
 
   // Not named "enabled": that clashed with a base-class field in OneConfig v0.
   @Switch(
@@ -358,8 +365,14 @@ public final class RestaurantRusherConfig extends Config {
     return new UrgencyColours(greenColor.getArgb(), yellowColor.getArgb(), redColor.getArgb());
   }
 
-  /** Flips the arrows switch through its property (so an open GUI follows), saves, and reports. */
+  /**
+   * Flips the arrows switch through its property (so an open GUI follows), saves, and reports. Does
+   * nothing while the mod is off, where the change would not show.
+   */
   public static void toggleArrows() {
+    if (!modEnabled) {
+      return;
+    }
     boolean on = !showArrows;
     Tree tree = INSTANCE.getTree();
     Property<?> property = tree != null ? tree.getProp("showArrows") : null;

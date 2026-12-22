@@ -23,7 +23,8 @@ Supports Mineplex's December 2026 update, including the new Peppermint Parlor ma
 
 Open the settings through OneConfig or with `/restaurantrusher config`. Move the customer list in
 the OneConfig HUD editor. `/restaurantrusher` turns the arrows on and off. So does the "Toggle
-Customer Arrows" key, which has no default key.
+Customer Arrows" key, which has no default key. The switch on the mod's OneConfig card turns the
+whole mod on and off.
 
 [ko-fi](https://ko-fi.com/gotmemes)
 

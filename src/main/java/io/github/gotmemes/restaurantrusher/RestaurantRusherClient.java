@@ -98,7 +98,9 @@ public final class RestaurantRusherClient implements ClientModInitializer {
     // Reset while off or between rounds, so switching it on mid-round is silent for customers who
     // are already red. One sound a tick, however many turned red in it.
     TrackerSnapshot snap = TRACKER.snapshot();
-    if (!RestaurantRusherConfig.playUrgencySound || !snap.active()) {
+    if (!RestaurantRusherConfig.modEnabled
+        || !RestaurantRusherConfig.playUrgencySound
+        || !snap.active()) {
       ALARM.reset();
     } else if (!ALARM.update(snap.customers(), now).isEmpty()) {
       AlertSounds.play(false);

@@ -161,7 +161,8 @@ public final class ArrowHud implements HudElement {
     Minecraft mc = Minecraft.getInstance();
     TrackerSnapshot snap = RestaurantRusherClient.tracker().snapshot();
     // No F1 check: vanilla doesn't run this element at all while the HUD is hidden.
-    if (!RestaurantRusherConfig.showArrows
+    if (!RestaurantRusherConfig.modEnabled
+        || !RestaurantRusherConfig.showArrows
         || mc.level == null
         || !snap.active()
         || snap.customers().isEmpty()) {
