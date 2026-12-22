@@ -16,6 +16,8 @@ that provides a helper HUD in tracking orders and customers.
 - A movable HUD lists all of them.
 - Green, yellow and red follow the order card's colours. You can pick your own colours for all
   three in the settings.
+- An optional sound plays when a customer turns red. Pick it from a short list of Minecraft sounds,
+  or type any sound id, including one from a resource pack.
 
 Supports Mineplex's December 2026 update, including the new Peppermint Parlor map.
 
