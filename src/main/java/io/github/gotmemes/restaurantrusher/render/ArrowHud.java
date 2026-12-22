@@ -10,6 +10,7 @@ import io.github.gotmemes.restaurantrusher.core.TrackerSnapshot;
 import io.github.gotmemes.restaurantrusher.core.UrgencyColours;
 import io.github.gotmemes.restaurantrusher.game.ChefLocator;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import kotlin.Unit;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElement;
@@ -39,11 +40,14 @@ import org.polyfrost.compose.render.RenderContext;
  * <p>"Off-Screen Arrows" ({@link OffScreenArrows}) picks which off-screen customers get an arrow
  * and its label, by urgency, in both modes; the labels over seats on screen always stay.
  *
+ * <p>Markers are drawn farthest first, so where labels overlap the nearest customer's is on top.
+ *
  * <p>Labels and the smooth arrow are drawn with OneConfig's renderer through PolyCompose's {@link
  * InlinePolyCanvas} (OneConfig 1.9.5+), in the "Label Style" options. If that ever fails, the
  * element falls back to plain vanilla drawing for the rest of the session.
  *
- * <p>Registered before vanilla's chat element, so F1 hides it with the rest of the HUD.
+ * <p>Registered right after vanilla's misc overlays, so the crosshair, hotbar and the rest of the
+ * HUD draw over the markers, and F1 hides them all.
  */
 public final class ArrowHud implements HudElement {
 
@@ -68,16 +72,14 @@ public final class ArrowHud implements HudElement {
 
   /**
    * In first person, a seat label's scale is {@code sqrt(DISTANCE_REF / distance)} (blocks), within
-   * {@link #DISTANCE_MIN}..{@link #DISTANCE_MAX}, rounded to {@link #DISTANCE_STEP} so only a few
-   * Poppins sizes are ever built. Customers sit 4–35 blocks from your eyes (median 20, 12 Dec
-   * Peppermint round); the square root spreads the sizes over that whole range (5 blocks 1.5×, 12
-   * 1×, 20 0.75×, 33 0.6×) instead of flooring everything past arm's length.
+   * {@link #DISTANCE_MIN}..{@link #DISTANCE_MAX}. Customers sit 4–35 blocks from your eyes (median
+   * 20, 12 Dec Peppermint round); the square root spreads the sizes over that whole range (5 blocks
+   * 1.5×, 12 1×, 20 0.77×, 33 0.6×) instead of flooring everything past arm's length.
    */
   private static final float DISTANCE_REF = 12;
 
   private static final float DISTANCE_MIN = 0.6f;
   private static final float DISTANCE_MAX = 1.5f;
-  private static final float DISTANCE_STEP = 0.05f;
 
   /**
    * One drawn marker, kept for the game test; {@code argb} is its colour and {@code scale} its
@@ -93,7 +95,10 @@ public final class ArrowHud implements HudElement {
       int argb,
       float scale) {}
 
-  /** What to draw for one customer this frame. */
+  /**
+   * What to draw for one customer this frame. A {@code zoomed} label is scaled by distance, so it
+   * is drawn at {@code zoom} times its style's scale without moving onto whole pixels.
+   */
   private record Marker(
       boolean onScreen,
       float x,
@@ -103,7 +108,14 @@ public final class ArrowHud implements HudElement {
       float labelY,
       String text,
       int argb,
-      LabelStyle style) {}
+      LabelStyle style,
+      boolean zoomed,
+      float zoom) {
+
+    float scale() {
+      return style.scale() * zoom;
+    }
+  }
 
   private final ScreenProjector projector = new ScreenProjector();
   private final ArrowMotion motion = new ArrowMotion();
@@ -175,7 +187,9 @@ public final class ArrowHud implements HudElement {
     }
 
     boolean useCanvas = !canvasBroken;
-    LabelStyle style = LabelStyle.fromConfig();
+    float guiScale = mc.getWindow().getGuiScale();
+    LabelStyle configured = LabelStyle.fromConfig();
+    LabelStyle style = configured.crisp(guiScale);
     float arrowScale = RestaurantRusherConfig.arrowScale;
     float radius = ARROW_SIZE / 2f * arrowScale;
     Font font = mc.font;
@@ -253,6 +267,10 @@ public final class ArrowHud implements HudElement {
     boolean scaleByDistance = ring && RestaurantRusherConfig.scaleLabelsByDistance;
     OffScreenArrows offScreen = RestaurantRusherConfig.offScreenArrows;
     Vec3 eye = camera.position();
+    placed.sort(
+        Comparator.comparingDouble(
+                (ArrowLayout.Placed p) -> labelDistance(eye, customers.get(p.index())))
+            .reversed());
     List<Marker> markers = new ArrayList<>(placed.size());
     List<Drawn> drawn = new ArrayList<>(placed.size());
     for (ArrowLayout.Placed p : placed) {
@@ -268,18 +286,23 @@ public final class ArrowHud implements HudElement {
       int argb = Labels.argb(c, now, colours);
       LabelStyle st = style;
       float[] half = halfs.get(p.index());
-      if (p.onScreen() && scaleByDistance) {
-        double d = eye.distanceTo(new Vec3(c.x(), c.y() + LABEL_LIFT, c.z()));
-        st = style.withScale(distanceScale(d));
-        half = halfs(useCanvas, font, text, st);
+      boolean zoomed = p.onScreen() && scaleByDistance;
+      float zoom = 1;
+      if (zoomed) {
+        st = configured;
+        zoom = distanceScale(labelDistance(eye, c));
+        half = halfs(useCanvas, font, text, st.withScale(zoom));
       }
       float[] at =
           ring && !p.onScreen()
               ? ArrowLayout.ringLabelCentre(p, radius, half[0], half[1], width, height)
               : ArrowLayout.labelCentre(p, radius, half[0], half[1], width, height);
-      markers.add(new Marker(p.onScreen(), p.x(), p.y(), p.angle(), at[0], at[1], text, argb, st));
+      Marker m =
+          new Marker(
+              p.onScreen(), p.x(), p.y(), p.angle(), at[0], at[1], text, argb, st, zoomed, zoom);
+      markers.add(m);
       drawn.add(
-          new Drawn(c.seatId(), p.onScreen(), p.x(), p.y(), p.angle(), text, argb, st.scale()));
+          new Drawn(c.seatId(), p.onScreen(), p.x(), p.y(), p.angle(), text, argb, m.scale()));
     }
 
     boolean pixelArrows = RestaurantRusherConfig.arrowStyle == ArrowStyle.PIXEL;
@@ -288,7 +311,6 @@ public final class ArrowHud implements HudElement {
         spriteArrows(g, markers, arrowScale);
       }
       // The inline canvas works in framebuffer pixels; scale it so we can draw in GUI pixels.
-      float guiScale = mc.getWindow().getGuiScale();
       try {
         InlinePolyCanvas.draw(
             g,
@@ -302,7 +324,20 @@ public final class ArrowHud implements HudElement {
                     MarkerPainter.arrow(
                         ctx, m.x(), m.y(), m.angle(), ARROW_SIZE * arrowScale, m.argb(), style);
                   }
-                  MarkerPainter.label(ctx, m.text(), m.labelX(), m.labelY(), m.argb(), m.style());
+                  if (m.zoomed()) {
+                    MarkerPainter.zoomedLabel(
+                        ctx,
+                        m.text(),
+                        m.labelX(),
+                        m.labelY(),
+                        m.argb(),
+                        m.style(),
+                        m.zoom(),
+                        guiScale);
+                  } else {
+                    MarkerPainter.label(
+                        ctx, m.text(), m.labelX(), m.labelY(), m.argb(), m.style(), guiScale);
+                  }
                 }
               } finally {
                 ctx.restore();
@@ -323,12 +358,15 @@ public final class ArrowHud implements HudElement {
     lastFrame = List.copyOf(drawn);
   }
 
+  /** Blocks from {@code eye} to the point over the seat where the customer's label floats. */
+  private static double labelDistance(Vec3 eye, CustomerView c) {
+    return eye.distanceTo(new Vec3(c.x(), c.y() + LABEL_LIFT, c.z()));
+  }
+
   /** A first-person seat label's scale factor at {@code distance} blocks. */
   static float distanceScale(double distance) {
-    float f =
-        ArrowLayout.clamp(
-            (float) Math.sqrt(DISTANCE_REF / Math.max(distance, 0.1)), DISTANCE_MIN, DISTANCE_MAX);
-    return Math.round(f / DISTANCE_STEP) * DISTANCE_STEP;
+    return ArrowLayout.clamp(
+        (float) Math.sqrt(DISTANCE_REF / Math.max(distance, 0.1)), DISTANCE_MIN, DISTANCE_MAX);
   }
 
   private static float[] halfs(boolean useCanvas, Font font, String text, LabelStyle st) {
@@ -348,7 +386,7 @@ public final class ArrowHud implements HudElement {
       spriteArrows(g, markers, arrowScale);
     }
     for (Marker m : markers) {
-      label(g, font, m.text(), m.labelX(), m.labelY(), m.argb(), m.style().scale());
+      label(g, font, m.text(), m.labelX(), m.labelY(), m.argb(), m.scale());
     }
   }
 

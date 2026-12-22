@@ -36,7 +36,22 @@ public record LabelStyle(
 
   /** This style with its text scale multiplied by {@code factor}. */
   public LabelStyle withScale(float factor) {
-    return factor == 1
+    return scaledTo(scale * factor);
+  }
+
+  /**
+   * This style with a Minecraft-font scale rounded to a whole number of framebuffer pixels per font
+   * pixel: the font is a bitmap, so any other size draws strokes of uneven thickness. Poppins is
+   * smooth at every size and keeps its scale.
+   */
+  public LabelStyle crisp(float guiScale) {
+    return font == LabelFont.MINECRAFT
+        ? scaledTo(Math.max(1, Math.round(scale * guiScale)) / guiScale)
+        : this;
+  }
+
+  private LabelStyle scaledTo(float newScale) {
+    return newScale == scale
         ? this
         : new LabelStyle(
             font,
@@ -46,7 +61,7 @@ public record LabelStyle(
             shadowDy,
             vanillaShadow,
             bold,
-            scale * factor,
+            newScale,
             background,
             backgroundArgb,
             radius);

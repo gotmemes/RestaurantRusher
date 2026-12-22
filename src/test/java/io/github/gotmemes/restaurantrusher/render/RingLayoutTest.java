@@ -137,14 +137,16 @@ class RingLayoutTest {
   }
 
   @Test
-  void distanceScaleIsClampedAndStepped() {
+  void distanceScaleIsClampedAndContinuous() {
     assertEquals(1.0f, ArrowHud.distanceScale(12), 1e-6);
     assertEquals(1.5f, ArrowHud.distanceScale(2), 1e-6);
     assertEquals(0.6f, ArrowHud.distanceScale(60), 1e-6);
     // Real first-person distances (4-35 blocks) get visibly different sizes, not one floor.
     assertTrue(ArrowHud.distanceScale(6) >= ArrowHud.distanceScale(12) + 0.3f);
     assertTrue(ArrowHud.distanceScale(20) >= ArrowHud.distanceScale(32) + 0.1f);
-    float f = ArrowHud.distanceScale(7.3);
-    assertEquals(0, Math.round(f * 1000) % 50, "a 0.05 step: " + f);
+    for (double d = 6; d < 32; d += 0.05) {
+      float change = ArrowHud.distanceScale(d) - ArrowHud.distanceScale(d + 0.05);
+      assertTrue(change > 0 && change < 0.01f, "a small change at " + d + ": " + change);
+    }
   }
 }

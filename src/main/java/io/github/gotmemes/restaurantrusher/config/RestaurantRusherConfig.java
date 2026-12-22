@@ -186,7 +186,10 @@ public final class RestaurantRusherConfig extends Config {
       max = 2f,
       step = 0.1f,
       category = GENERAL,
-      subcategory = LABELS)
+      subcategory = LABELS,
+      description =
+          "The Minecraft font snaps to the nearest size that stays sharp at your GUI scale, except"
+              + " on labels scaled by distance. Poppins takes any size.")
   public static float labelScale = 1f;
 
   @Switch(title = "Label Background", category = GENERAL, subcategory = LABELS)
