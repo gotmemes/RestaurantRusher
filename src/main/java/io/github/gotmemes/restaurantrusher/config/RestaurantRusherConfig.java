@@ -3,16 +3,19 @@ package io.github.gotmemes.restaurantrusher.config;
 import io.github.gotmemes.restaurantrusher.RestaurantRusherClient;
 import io.github.gotmemes.restaurantrusher.core.Urgency;
 import io.github.gotmemes.restaurantrusher.core.UrgencyColours;
+import io.github.gotmemes.restaurantrusher.util.AlertSounds;
 import io.github.gotmemes.restaurantrusher.util.Messages;
 import org.polyfrost.compose.render.PolyColor;
 import org.polyfrost.oneconfig.api.config.v1.Config;
 import org.polyfrost.oneconfig.api.config.v1.Property;
 import org.polyfrost.oneconfig.api.config.v1.Tree;
+import org.polyfrost.oneconfig.api.config.v1.annotations.Button;
 import org.polyfrost.oneconfig.api.config.v1.annotations.Color;
 import org.polyfrost.oneconfig.api.config.v1.annotations.Dropdown;
 import org.polyfrost.oneconfig.api.config.v1.annotations.Keybind;
 import org.polyfrost.oneconfig.api.config.v1.annotations.Slider;
 import org.polyfrost.oneconfig.api.config.v1.annotations.Switch;
+import org.polyfrost.oneconfig.api.config.v1.annotations.Text;
 import org.polyfrost.oneconfig.api.ui.v1.keybind.KeybindHelper;
 import org.polyfrost.oneconfig.api.ui.v1.keybind.KeybindManager;
 import org.polyfrost.oneconfig.api.ui.v1.keybind.OneConfigKeybind;
@@ -24,6 +27,7 @@ public final class RestaurantRusherConfig extends Config {
   public static final String LABELS = "Label Style";
   public static final String COLOURS = "Urgency Colours";
   public static final String FIRST_PERSON = "First Person";
+  public static final String SOUND = "Urgency Sound";
 
   // Not named "enabled": that clashed with a base-class field in OneConfig v0.
   @Switch(
@@ -155,6 +159,64 @@ public final class RestaurantRusherConfig extends Config {
       description = "15 % of the time left or less (the card's red).")
   public static PolyColor redColor = new PolyColor(0xFF000000 | Urgency.RED.cardRgb);
 
+  // --- Urgency Sound: once when a customer turns red (UrgencyAlarm). Independent of the arrows.
+
+  @Switch(
+      title = "Play Sound When Red",
+      category = GENERAL,
+      subcategory = SOUND,
+      description =
+          "A sound when a customer turns red: 4.5 s left to take their order, or their card at"
+              + " 15 %. Not for customers already red when you join.")
+  public static boolean playUrgencySound = false;
+
+  @Dropdown(
+      title = "Sound",
+      options = {
+        "Pling",
+        "Bell",
+        "Chime",
+        "Bit",
+        "Ding",
+        "Villager No",
+        "Level Up",
+        "Anvil",
+        "Cat Meow",
+        "Custom"
+      },
+      category = GENERAL,
+      subcategory = SOUND,
+      description = "Resource packs can replace these. Custom plays any sound id you type below.")
+  public static AlertSound urgencySound = AlertSound.PLING;
+
+  @Text(
+      title = "Custom Sound ID",
+      placeholder = "minecraft:block.note_block.pling",
+      category = GENERAL,
+      subcategory = SOUND,
+      description =
+          "Any sound event, vanilla or from a resource pack, as in /playsound. Without a"
+              + " namespace it is minecraft:.")
+  public static String customSoundId = "";
+
+  @Slider(
+      title = "Volume (%)",
+      min = 0,
+      max = 100,
+      step = 5,
+      category = GENERAL,
+      subcategory = SOUND)
+  public static int urgencySoundVolume = 100;
+
+  @Slider(
+      title = "Pitch",
+      min = 0.5f,
+      max = 2f,
+      step = 0.1f,
+      category = GENERAL,
+      subcategory = SOUND)
+  public static float urgencySoundPitch = 1f;
+
   // --- Label Style: the arrow labels and the labels over seats. They move with the customers, so
   // they can't be styled in the HUD editor like the customer list; these mirror its text options.
 
@@ -252,6 +314,17 @@ public final class RestaurantRusherConfig extends Config {
         new String[] {"arrowScale", "arrowStyle", "arrowSmoothing", "ringRadius"}) {
       hideIf(option, () -> offScreenArrows == OffScreenArrows.NEVER);
     }
+    for (String option :
+        new String[] {
+          "urgencySound",
+          "customSoundId",
+          "urgencySoundVolume",
+          "urgencySoundPitch",
+          "testUrgencySound"
+        }) {
+      addDependency(option, "playUrgencySound");
+    }
+    hideIf("customSoundId", () -> urgencySound != AlertSound.CUSTOM);
     addDependency("labelBackgroundColor", "labelBackground");
     addDependency("labelRadius", "labelBackground");
     hideIf("labelEffectColor", () -> labelEffect == TextEffect.NONE);
@@ -267,6 +340,17 @@ public final class RestaurantRusherConfig extends Config {
   @Override
   protected void onInitialized(Tree tree) {
     KeybindManager.refreshMinecraftBinding(toggleKey);
+  }
+
+  /** Plays the urgency sound now, with a OneConfig toast if its id isn't a known sound. */
+  @Button(
+      title = "Test Sound",
+      text = "Play",
+      category = GENERAL,
+      subcategory = SOUND,
+      description = "Plays the sound as it would sound in a round.")
+  public static void testUrgencySound() {
+    AlertSounds.play(true);
   }
 
   /** The colour pickers' current values (ARGB). */

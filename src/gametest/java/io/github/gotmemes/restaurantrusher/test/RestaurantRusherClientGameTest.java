@@ -2,6 +2,7 @@ package io.github.gotmemes.restaurantrusher.test;
 
 import com.mojang.blaze3d.platform.InputConstants;
 import io.github.gotmemes.restaurantrusher.RestaurantRusherClient;
+import io.github.gotmemes.restaurantrusher.config.AlertSound;
 import io.github.gotmemes.restaurantrusher.config.ArrowStyle;
 import io.github.gotmemes.restaurantrusher.config.LabelFont;
 import io.github.gotmemes.restaurantrusher.config.OffScreenArrows;
@@ -19,6 +20,7 @@ import io.github.gotmemes.restaurantrusher.game.ChefLocator;
 import io.github.gotmemes.restaurantrusher.game.IndicatorScanner;
 import io.github.gotmemes.restaurantrusher.game.OrderBarReader;
 import io.github.gotmemes.restaurantrusher.render.ArrowHud;
+import io.github.gotmemes.restaurantrusher.util.AlertSounds;
 import java.util.List;
 import java.util.Locale;
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
@@ -165,6 +167,7 @@ public final class RestaurantRusherClientGameTest implements FabricClientGameTes
       checkHiddenUnderF1(context);
       checkCommandToggle(context);
       checkConfigCommand(context);
+      checkAlertSounds(context);
     }
   }
 
@@ -240,6 +243,33 @@ public final class RestaurantRusherClientGameTest implements FabricClientGameTes
     context.runOnClient(mc -> RestaurantRusherConfig.offScreenArrows = OffScreenArrows.ALWAYS);
     List<ArrowHud.Drawn> all = frame(context);
     expect(all.size() == 3, "ALWAYS draws all three again: " + all);
+  }
+
+  /**
+   * Every listed urgency sound is a loaded sound event and plays; a custom id plays by its bare
+   * path; an unknown custom id plays nothing and, from "Test Sound", shows an error toast.
+   */
+  private static void checkAlertSounds(ClientGameTestContext context) {
+    for (AlertSound sound : AlertSound.values()) {
+      if (sound == AlertSound.CUSTOM) {
+        continue;
+      }
+      context.runOnClient(mc -> RestaurantRusherConfig.urgencySound = sound);
+      expect(context.computeOnClient(mc -> AlertSounds.play(false)), sound + " plays");
+    }
+    context.runOnClient(mc -> {
+      RestaurantRusherConfig.urgencySound = AlertSound.CUSTOM;
+      RestaurantRusherConfig.customSoundId = " block.note_block.harp ";
+    });
+    expect(context.computeOnClient(mc -> AlertSounds.play(false)), "a custom bare id plays");
+    context.runOnClient(mc -> RestaurantRusherConfig.customSoundId = "restaurantrusher:nope");
+    expect(!context.computeOnClient(mc -> AlertSounds.play(true)), "an unknown id plays nothing");
+    context.waitTicks(10); // the toast slides in
+    context.takeScreenshot(RestaurantRusherClient.MOD_ID + "_10_unknown_sound_toast");
+    context.runOnClient(mc -> {
+      RestaurantRusherConfig.urgencySound = AlertSound.PLING;
+      RestaurantRusherConfig.customSoundId = "";
+    });
   }
 
   /**

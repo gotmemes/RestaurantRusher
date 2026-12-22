@@ -9,6 +9,7 @@ import io.github.gotmemes.restaurantrusher.core.CustomerView;
 import io.github.gotmemes.restaurantrusher.core.Dish;
 import io.github.gotmemes.restaurantrusher.core.Phase;
 import io.github.gotmemes.restaurantrusher.core.TrackerEvent;
+import io.github.gotmemes.restaurantrusher.core.UrgencyAlarm;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -304,5 +305,44 @@ class DecemberUpdateReplayTest {
             .filter(e -> e.type() == TrackerEvent.Type.ORDER_ASSIGNED)
             .map(TrackerEvent::number)
             .toList());
+  }
+
+  /**
+   * The urgency sound in {@code 171049}, a Bakery round where every order expired: each order's
+   * card turns red once, before it expires, and only once.
+   */
+  @Test
+  void urgencySoundOncePerExpiringOrder() throws Exception {
+    Path log = recording("rec-20261212-171049.log");
+    CustomerTracker tracker = new CustomerTracker();
+    List<TrackerEvent> events = new ArrayList<>();
+    tracker.setListener(events::add);
+    UrgencyAlarm alarm = new UrgencyAlarm();
+    Map<Integer, List<Double>> fired = new TreeMap<>();
+    new LogReplay(tracker)
+        .afterTick(t -> {
+          for (CustomerView c : alarm.update(tracker.snapshot().customers(), t)) {
+            if (c.phase() == Phase.ORDERED) {
+              fired.computeIfAbsent(c.number(), n -> new ArrayList<>()).add(t);
+            }
+          }
+        })
+        .run(log, Double.MAX_VALUE);
+    Map<Integer, Double> expired = new TreeMap<>();
+    for (TrackerEvent e : events) {
+      if (e.type() == TrackerEvent.Type.EXPIRED) {
+        expired.put(e.number(), e.time());
+      }
+    }
+    assertTrue(!expired.isEmpty(), "no expiries in " + log);
+    assertEquals(expired.keySet(), fired.keySet(), "orders whose card turned red: " + fired);
+    List<String> problems = new ArrayList<>();
+    for (Map.Entry<Integer, List<Double>> f : fired.entrySet()) {
+      double at = expired.get(f.getKey());
+      if (f.getValue().size() != 1 || f.getValue().get(0) >= at) {
+        problems.add("#" + f.getKey() + " fired at " + f.getValue() + ", expired at " + at);
+      }
+    }
+    assertTrue(problems.isEmpty(), String.join("\n", problems));
   }
 }

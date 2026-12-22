@@ -4,10 +4,13 @@ import io.github.gotmemes.restaurantrusher.command.RestaurantRusherCommand;
 import io.github.gotmemes.restaurantrusher.config.RestaurantRusherConfig;
 import io.github.gotmemes.restaurantrusher.core.CustomerTracker;
 import io.github.gotmemes.restaurantrusher.core.TrackerEvent;
+import io.github.gotmemes.restaurantrusher.core.TrackerSnapshot;
+import io.github.gotmemes.restaurantrusher.core.UrgencyAlarm;
 import io.github.gotmemes.restaurantrusher.game.IndicatorScanner;
 import io.github.gotmemes.restaurantrusher.game.OrderBarReader;
 import io.github.gotmemes.restaurantrusher.hud.CustomerListHud;
 import io.github.gotmemes.restaurantrusher.render.ArrowHud;
+import io.github.gotmemes.restaurantrusher.util.AlertSounds;
 import java.io.IOException;
 import java.nio.file.Path;
 import net.fabricmc.api.ClientModInitializer;
@@ -42,6 +45,9 @@ public final class RestaurantRusherClient implements ClientModInitializer {
   public static final Logger LOGGER = LoggerFactory.getLogger(MOD_NAME);
 
   private static final CustomerTracker TRACKER = new CustomerTracker();
+
+  /** When to play the urgency sound; ticked with the tracker. */
+  private static final UrgencyAlarm ALARM = new UrgencyAlarm();
 
   public static CustomerTracker tracker() {
     return TRACKER;
@@ -82,10 +88,21 @@ public final class RestaurantRusherClient implements ClientModInitializer {
 
   private static void tick(Minecraft mc) {
     if (mc.level == null) {
+      ALARM.reset();
       return;
     }
+    double now = now();
     OrderBarReader.Result bar = OrderBarReader.read(mc);
-    TRACKER.update(now(), IndicatorScanner.scan(mc.level), bar.cards(), bar.present());
+    TRACKER.update(now, IndicatorScanner.scan(mc.level), bar.cards(), bar.present());
+
+    // Reset while off or between rounds, so switching it on mid-round is silent for customers who
+    // are already red. One sound a tick, however many turned red in it.
+    TrackerSnapshot snap = TRACKER.snapshot();
+    if (!RestaurantRusherConfig.playUrgencySound || !snap.active()) {
+      ALARM.reset();
+    } else if (!ALARM.update(snap.customers(), now).isEmpty()) {
+      AlertSounds.play(false);
+    }
   }
 
   /** Learned card timers, kept between sessions next to the mod's config. */
