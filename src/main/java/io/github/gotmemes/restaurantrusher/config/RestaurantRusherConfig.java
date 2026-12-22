@@ -167,7 +167,7 @@ public final class RestaurantRusherConfig extends Config {
       title = "About To Expire",
       category = GENERAL,
       subcategory = COLOURS,
-      description = "15 % of the time left or less (the card's red).")
+      description = "15% of the time left or less (the card's red).")
   public static PolyColor redColor = new PolyColor(0xFF000000 | Urgency.RED.cardRgb);
 
   // --- Urgency Sound: once when a customer turns red (UrgencyAlarm). Independent of the arrows.
@@ -178,7 +178,7 @@ public final class RestaurantRusherConfig extends Config {
       subcategory = SOUND,
       description =
           "A sound when a customer turns red: 4.5 s left to take their order, or their card at"
-              + " 15 %. Not for customers already red when you join.")
+              + " 15%. Not for customers already red when you join.")
   public static boolean playUrgencySound = false;
 
   @Dropdown(
@@ -284,8 +284,8 @@ public final class RestaurantRusherConfig extends Config {
 
   @Slider(
       title = "Label Height (blocks)",
-      min = -1f,
-      max = 3f,
+      min = -6f,
+      max = 6f,
       step = 0.1f,
       category = GENERAL,
       subcategory = LABELS,

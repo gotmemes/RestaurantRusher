@@ -5,7 +5,7 @@ package io.github.gotmemes.restaurantrusher.core;
  * colour, used to recognise the card; what the mod draws comes from {@link UrgencyColours} (the
  * colour pickers, defaulting to these).
  *
- * <p>The card turns yellow at about 50 % of its time left and red at about 15 %; the mood icon
+ * <p>The card turns yellow at about 50% of its time left and red at about 15%; the mood icon
  * changes (happy → neutral → angry) 0–1 s before the card does. The 30 s "take the order" countdown
  * uses the same fractions: yellow from 15 s, red from 4.5 s.
  */

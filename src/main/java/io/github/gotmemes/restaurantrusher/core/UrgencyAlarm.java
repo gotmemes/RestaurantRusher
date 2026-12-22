@@ -9,7 +9,7 @@ import java.util.Set;
 
 /**
  * Decides when the urgency sound plays: when a customer turns red, coming from green or yellow.
- * That is a waiting customer reaching 4.5 s left to take the order, or an order card reaching 15 %;
+ * That is a waiting customer reaching 4.5 s left to take the order, or an order card reaching 15%;
  * a customer can do both, once each. A seat seen for the first time never fires, so joining (or
  * switching the sound on) mid-round with customers already red stays silent.
  */
