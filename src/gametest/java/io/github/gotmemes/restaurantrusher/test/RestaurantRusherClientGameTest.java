@@ -22,12 +22,20 @@ import io.github.gotmemes.restaurantrusher.game.OrderBarReader;
 import io.github.gotmemes.restaurantrusher.hud.CustomerListHud;
 import io.github.gotmemes.restaurantrusher.render.ArrowHud;
 import io.github.gotmemes.restaurantrusher.util.AlertSounds;
+import java.awt.image.BufferedImage;
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.file.Path;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
+import java.util.concurrent.atomic.AtomicInteger;
+import javax.imageio.ImageIO;
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestServerContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
+import net.minecraft.client.sounds.SoundEventListener;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.FontDescription;
 import net.minecraft.network.chat.MutableComponent;
@@ -82,6 +90,11 @@ public final class RestaurantRusherClientGameTest implements FabricClientGameTes
   /** Behind seat B as seen from the player, a touch to the side, so their labels overlap. */
   private static final Seat D = new Seat("rr_d", 4.1, 12.6);
 
+  /** Vanilla's hotbar, in GUI pixels. */
+  private static final int HOTBAR_WIDTH = 182;
+
+  private static final int HOTBAR_HEIGHT = 22;
+
   @Override
   public void runTest(ClientGameTestContext context) {
     context.runOnClient(mc -> mc.options.pauseOnLostFocus = false);
@@ -125,13 +138,7 @@ public final class RestaurantRusherClientGameTest implements FabricClientGameTes
       context.waitTicks(10);
       checkOrdered(context);
       // The mood glyph is swapped as the order ages: still the same ordered seat.
-      run(
-          server,
-          "data merge entity @e[tag="
-              + A.tag
-              + "_mood,limit=1] {text:\""
-              + new String(Character.toChars(0xE004))
-              + "\"}");
+      setMoodGlyph(server, A, 0xE004);
       context.waitTicks(3);
       CustomerView aged = seat(snapshot(context), A);
       expect(
@@ -165,10 +172,11 @@ public final class RestaurantRusherClientGameTest implements FabricClientGameTes
 
       checkFirstPerson(context, server);
       checkOverlap(context, server);
-      shootUnderVanillaHud(context, server);
+      checkUnderVanillaHud(context, server);
       checkHiddenUnderF1(context);
       checkCommandToggle(context);
       checkMasterToggle(context);
+      checkSilentWhileOff(context, server);
       checkConfigCommand(context);
       checkAlertSounds(context);
     }
@@ -366,7 +374,7 @@ public final class RestaurantRusherClientGameTest implements FabricClientGameTes
     run(server, String.format(Locale.ROOT, "tp @a %s 92 %s -15 0", EYE_X, EYE_Z));
     context.waitTicks(10);
     List<ArrowHud.Drawn> frame = frame(context);
-    context.takeScreenshot(RestaurantRusherClient.MOD_ID + "_10_overlap");
+    context.takeScreenshot(RestaurantRusherClient.MOD_ID + "_14_overlap");
     TrackerSnapshot snap = snapshot(context);
     int b = seat(snap, B).seatId();
     int d = seat(snap, D).seatId();
@@ -400,23 +408,52 @@ public final class RestaurantRusherClientGameTest implements FabricClientGameTes
   }
 
   /**
-   * For looking at: seat B's label, at twice the size, under the crosshair and then under the
-   * hotbar. Spectators have neither, so the player is in creative (still flying) meanwhile.
+   * Seat B's label, at twice the size, under the crosshair (for looking at) and then under the
+   * hotbar, whose opaque top edge must look the same with and without the label. Spectators have
+   * neither, so the player is in creative (still flying) meanwhile.
    */
-  private static void shootUnderVanillaHud(
+  private static void checkUnderVanillaHud(
       ClientGameTestContext context, TestServerContext server) {
     context.runOnClient(mc -> RestaurantRusherConfig.labelScale = 2f);
     run(server, "gamemode creative @a");
-    for (int pitch : new int[] {0, -30}) {
+    Path withLabel = null;
+    for (int pitch : new int[] {0, -33}) {
       run(server, String.format(Locale.ROOT, "tp @a %s 92 %s -15 %d", EYE_X, EYE_Z, pitch));
       context.waitTicks(10);
       expect(
           frame(context).stream().anyMatch(ArrowHud.Drawn::onScreen), "a seat label at " + pitch);
-      context.takeScreenshot(RestaurantRusherClient.MOD_ID + "_12_under_hud_" + pitch);
+      withLabel = context.takeScreenshot(RestaurantRusherClient.MOD_ID + "_12_under_hud_" + pitch);
     }
+    context.runOnClient(mc -> RestaurantRusherConfig.showArrows = false);
+    context.waitTicks(3);
+    Path without = context.takeScreenshot(RestaurantRusherClient.MOD_ID + "_12_hud_alone");
+    context.runOnClient(mc -> RestaurantRusherConfig.showArrows = true);
+    int guiScale = context.computeOnClient(mc -> mc.getWindow().getGuiScale());
+    expect(
+        !Arrays.equals(
+            hotbarRow(withLabel, guiScale, HOTBAR_HEIGHT + 1),
+            hotbarRow(without, guiScale, HOTBAR_HEIGHT + 1)),
+        "the label reaches down to the hotbar");
+    expect(
+        Arrays.equals(
+            hotbarRow(withLabel, guiScale, HOTBAR_HEIGHT),
+            hotbarRow(without, guiScale, HOTBAR_HEIGHT)),
+        "the hotbar covers the label");
     run(server, "gamemode spectator @a");
     context.waitTicks(10);
     context.runOnClient(mc -> RestaurantRusherConfig.labelScale = 1f);
+  }
+
+  /** The pixels across the hotbar's width, {@code up} GUI pixels from the screen's bottom. */
+  private static int[] hotbarRow(Path screenshot, int guiScale, int up) {
+    try {
+      BufferedImage image = ImageIO.read(screenshot.toFile());
+      int width = HOTBAR_WIDTH * guiScale;
+      int x = (image.getWidth() - width) / 2;
+      return image.getRGB(x, image.getHeight() - up * guiScale, width, 1, null, 0, width);
+    } catch (IOException e) {
+      throw new UncheckedIOException(e);
+    }
   }
 
   private static void checkOrdered(ClientGameTestContext context) {
@@ -535,6 +572,51 @@ public final class RestaurantRusherClientGameTest implements FabricClientGameTes
     context.runOnClient(mc -> RestaurantRusherConfig.modEnabled = true);
     context.waitTicks(3);
     expect(!frame(context).isEmpty() && listShown(context), "everything back with the mod on");
+  }
+
+  /**
+   * Seat D's customer has ordered, with no card on the bar, so its mood sets its colour. Turning
+   * red plays the urgency sound once with the mod on and not at all with it off.
+   */
+  private static void checkSilentWhileOff(ClientGameTestContext context, TestServerContext server) {
+    run(server, "kill @e[tag=" + B.tag + "]");
+    run(server, "kill @e[tag=" + C.tag + "]");
+    setScale(server, D, "alert", 0);
+    setScale(server, D, "mood", 0.26f);
+    summonOrderTag(server, D, 2);
+    AtomicInteger played = new AtomicInteger();
+    Identifier pling = Identifier.parse(AlertSound.PLING.id);
+    SoundEventListener listener =
+        (sound, events, range) -> {
+          if (sound.getIdentifier().equals(pling)) {
+            played.incrementAndGet();
+          }
+        };
+    context.runOnClient(mc -> {
+      mc.getSoundManager().addListener(listener);
+      RestaurantRusherConfig.playUrgencySound = true;
+    });
+    for (boolean on : new boolean[] {true, false}) {
+      context.runOnClient(mc -> RestaurantRusherConfig.modEnabled = on);
+      setMood(context, server, D, 0xE003, Urgency.GREEN);
+      played.set(0);
+      setMood(context, server, D, 0xE005, Urgency.RED);
+      expect(played.get() == (on ? 1 : 0), "mod on: " + on + ", sounds played: " + played);
+    }
+    context.runOnClient(mc -> {
+      mc.getSoundManager().removeListener(listener);
+      RestaurantRusherConfig.playUrgencySound = false;
+      RestaurantRusherConfig.modEnabled = true;
+    });
+  }
+
+  private static void setMood(
+      ClientGameTestContext context, TestServerContext server, Seat s, int glyph, Urgency urgency) {
+    setMoodGlyph(server, s, glyph);
+    context.waitTicks(10);
+    CustomerView c = seat(snapshot(context), s);
+    Urgency now = context.computeOnClient(mc -> c.urgency(RestaurantRusherClient.now()));
+    expect(now == urgency, "seat " + s.tag + " is " + urgency + ": " + c);
   }
 
   private static boolean listShown(ClientGameTestContext context) {
@@ -669,6 +751,16 @@ public final class RestaurantRusherClientGameTest implements FabricClientGameTes
             + ",limit=1] {"
             + transformation(scale)
             + "}");
+  }
+
+  private static void setMoodGlyph(TestServerContext server, Seat s, int glyph) {
+    run(
+        server,
+        "data merge entity @e[tag="
+            + s.tag
+            + "_mood,limit=1] {text:\""
+            + new String(Character.toChars(glyph))
+            + "\"}");
   }
 
   private static String transformation(float scale) {

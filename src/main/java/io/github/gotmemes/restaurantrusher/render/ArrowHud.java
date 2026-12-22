@@ -311,7 +311,6 @@ public final class ArrowHud implements HudElement {
       if (pixelArrows) {
         spriteArrows(g, markers, arrowScale);
       }
-      // The inline canvas works in framebuffer pixels; scale it so we can draw in GUI pixels.
       try {
         InlinePolyCanvas.draw(
             g,
@@ -319,6 +318,8 @@ public final class ArrowHud implements HudElement {
               RenderContext ctx = canvas.getContext();
               ctx.save();
               try {
+                // The inline canvas works in framebuffer pixels; scale it so we can draw in GUI
+                // pixels.
                 ctx.scale(guiScale, guiScale);
                 for (Marker m : markers) {
                   if (!m.onScreen() && !pixelArrows) {

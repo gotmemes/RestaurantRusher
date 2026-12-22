@@ -109,39 +109,47 @@ final class SmoothPixelText {
    * for {@code outline}, grown by one font pixel all round.
    */
   static PolyBitmap rasterise(McGlyph g, boolean bold, boolean outline, int pixels) {
-    PolyBitmap src = g.getBitmap();
-    int left = Math.round(g.getU0() * src.getWidth());
-    int top = Math.round(g.getV0() * src.getHeight());
-    int srcW = Math.round(g.getU1() * src.getWidth()) - left;
-    int srcH = Math.round(g.getV1() * src.getHeight()) - top;
     float boldShift = bold ? g.getOffset() : 0;
     int w = ((int) Math.ceil(g.getWidth() + boldShift) + 2 * PAD) * pixels;
     int h = ((int) Math.ceil(g.getHeight()) + 2 * PAD) * pixels;
-    int grow = outline ? 1 : 0;
     byte[] out = new byte[w * h * 4];
     for (int py = 0; py < h; py++) {
       for (int px = 0; px < w; px++) {
         float fx = (px + 0.5f) / pixels - PAD;
         float fy = (py + 0.5f) / pixels - PAD;
-        int alpha = 0;
-        for (int dy = -grow; dy <= grow; dy++) {
-          for (int dx = -grow; dx <= grow; dx++) {
-            for (int pass = 0; pass <= (bold ? 1 : 0); pass++) {
-              int sx = (int) Math.floor((fx + dx - pass * boldShift) / g.getWidth() * srcW);
-              int sy = (int) Math.floor((fy + dy) / g.getHeight() * srcH);
-              if (sx >= 0 && sx < srcW && sy >= 0 && sy < srcH) {
-                int at = ((top + sy) * src.getWidth() + left + sx) * 4 + 3;
-                alpha = Math.max(alpha, src.getPixels()[at] & 0xFF);
-              }
-            }
-          }
-        }
         int o = (py * w + px) * 4;
         // White even where clear, so filtering does not darken the edges.
         out[o] = out[o + 1] = out[o + 2] = (byte) 0xFF;
-        out[o + 3] = (byte) alpha;
+        out[o + 3] = (byte) alphaAt(g, fx, fy, bold, outline);
       }
     }
     return new PolyBitmap(w, h, out);
+  }
+
+  /**
+   * Opacity (0-255) at (x, y), in font pixels from the glyph's top-left: the glyph's own, or for
+   * {@code outline} the strongest within one font pixel.
+   */
+  private static int alphaAt(McGlyph g, float x, float y, boolean bold, boolean outline) {
+    PolyBitmap src = g.getBitmap();
+    int left = Math.round(g.getU0() * src.getWidth());
+    int top = Math.round(g.getV0() * src.getHeight());
+    int srcW = Math.round(g.getU1() * src.getWidth()) - left;
+    int srcH = Math.round(g.getV1() * src.getHeight()) - top;
+    int grow = outline ? 1 : 0;
+    int alpha = 0;
+    for (int dy = -grow; dy <= grow; dy++) {
+      for (int dx = -grow; dx <= grow; dx++) {
+        for (int pass = 0; pass <= (bold ? 1 : 0); pass++) {
+          int sx = (int) Math.floor((x + dx - pass * g.getOffset()) / g.getWidth() * srcW);
+          int sy = (int) Math.floor((y + dy) / g.getHeight() * srcH);
+          if (sx >= 0 && sx < srcW && sy >= 0 && sy < srcH) {
+            int at = ((top + sy) * src.getWidth() + left + sx) * 4 + 3;
+            alpha = Math.max(alpha, src.getPixels()[at] & 0xFF);
+          }
+        }
+      }
+    }
+    return alpha;
   }
 }
