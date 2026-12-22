@@ -40,6 +40,16 @@ public final class RestaurantRusherConfig extends Config {
       description = "Customers you can see get their label over the seat instead of an edge arrow.")
   public static boolean showOnScreenLabels = true;
 
+  @Dropdown(
+      title = "Off-Screen Arrows",
+      options = {"Always", "Yellow And Red", "Red Only", "Never"},
+      category = GENERAL,
+      subcategory = "Arrows",
+      description =
+          "Which customers you can't see get an arrow: at the screen edge, or on the ring around"
+              + " the crosshair in first person. The labels over the seats you can see stay.")
+  public static OffScreenArrows offScreenArrows = OffScreenArrows.ALWAYS;
+
   @Switch(
       title = "Show Seconds Left On Orders",
       category = GENERAL,
@@ -97,16 +107,8 @@ public final class RestaurantRusherConfig extends Config {
           .register();
 
   // --- First Person: Mineplex's first-person preference puts the camera on your own player, so
-  // the arrows point from the crosshair on a ring instead of from your chef to the screen edge.
-
-  @Switch(
-      title = "Show Ring Arrows",
-      category = GENERAL,
-      subcategory = FIRST_PERSON,
-      description =
-          "In first person, customers you can't see get an arrow on a ring around the crosshair."
-              + " Off: only the customers you can see get a label, over their seat.")
-  public static boolean showRingArrows = true;
+  // the arrows point from the crosshair on a ring instead of from your chef to the screen edge
+  // ("Off-Screen Arrows" picks which customers get one).
 
   @Slider(
       title = "Ring Radius (px)",
@@ -224,6 +226,7 @@ public final class RestaurantRusherConfig extends Config {
     for (String option :
         new String[] {
           "showOnScreenLabels",
+          "offScreenArrows",
           "showOrderSeconds",
           "arrowScale",
           "edgeMargin",
@@ -237,13 +240,15 @@ public final class RestaurantRusherConfig extends Config {
           "labelBackground",
           "labelBackgroundColor",
           "labelRadius",
-          "showRingArrows",
           "ringRadius",
           "scaleLabelsByDistance"
         }) {
       addDependency(option, "showArrows");
     }
-    addDependency("ringRadius", "showRingArrows");
+    for (String option :
+        new String[] {"arrowScale", "arrowStyle", "arrowSmoothing", "ringRadius"}) {
+      hideIf(option, () -> offScreenArrows == OffScreenArrows.NEVER);
+    }
     addDependency("labelBackgroundColor", "labelBackground");
     addDependency("labelRadius", "labelBackground");
     hideIf("labelEffectColor", () -> labelEffect == TextEffect.NONE);

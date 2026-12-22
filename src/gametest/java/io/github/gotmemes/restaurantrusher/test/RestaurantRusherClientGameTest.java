@@ -4,6 +4,7 @@ import com.mojang.blaze3d.platform.InputConstants;
 import io.github.gotmemes.restaurantrusher.RestaurantRusherClient;
 import io.github.gotmemes.restaurantrusher.config.ArrowStyle;
 import io.github.gotmemes.restaurantrusher.config.LabelFont;
+import io.github.gotmemes.restaurantrusher.config.OffScreenArrows;
 import io.github.gotmemes.restaurantrusher.config.RestaurantRusherConfig;
 import io.github.gotmemes.restaurantrusher.config.TextEffect;
 import io.github.gotmemes.restaurantrusher.core.CustomerView;
@@ -98,6 +99,7 @@ public final class RestaurantRusherClientGameTest implements FabricClientGameTes
       context.waitTicks(10);
       checkWaiting(context);
       checkColours(context);
+      checkOffScreenLevels(context);
 
       // A's order is taken and placed: alert off, mood and order tag #1 on, card #1 on the bar.
       setScale(server, A, "alert", 0);
@@ -210,13 +212,38 @@ public final class RestaurantRusherClientGameTest implements FabricClientGameTes
   }
 
   /**
+   * "Off-Screen Arrows" by urgency in third person: the fresh countdowns are all green, so "Red
+   * Only" and "Never" drop A's and C's edge arrows and keep B's seat label, and "Yellow And Red"
+   * does too.
+   */
+  private static void checkOffScreenLevels(ClientGameTestContext context) {
+    int b = seat(snapshot(context), B).seatId();
+    for (OffScreenArrows level :
+        new OffScreenArrows[] {
+          OffScreenArrows.YELLOW_AND_RED, OffScreenArrows.RED_ONLY, OffScreenArrows.NEVER
+        }) {
+      context.runOnClient(mc -> RestaurantRusherConfig.offScreenArrows = level);
+      List<ArrowHud.Drawn> frame = frame(context);
+      if (level == OffScreenArrows.NEVER) {
+        context.takeScreenshot(RestaurantRusherClient.MOD_ID + "_07b_no_edge_arrows");
+      }
+      expect(
+          frame.size() == 1 && frame.get(0).seatId() == b && frame.get(0).onScreen(),
+          level + " keeps only seat B's label while everyone is green: " + frame);
+    }
+    context.runOnClient(mc -> RestaurantRusherConfig.offScreenArrows = OffScreenArrows.ALWAYS);
+    List<ArrowHud.Drawn> all = frame(context);
+    expect(all.size() == 3, "ALWAYS draws all three again: " + all);
+  }
+
+  /**
    * First person: the camera is the player. Seat B (south) and seat C (north) are off screen to
    * either side while facing west, so each gets a ring arrow at the ring's radius, B's on the left
    * and C's on the right, also looking straight up. Looking almost straight down, B (5.7 blocks
    * away, 8.6 below) comes into view and gets its seat label; C stays on the right. B's label,
    * about 10 blocks from the eye, is drawn larger than Label Size, and at exactly Label Size with
-   * "Scale Labels By Distance" off; C's ring label is never scaled. With "Show Ring Arrows" off,
-   * only B's seat label is left there.
+   * "Scale Labels By Distance" off; C's ring label is never scaled. With "Off-Screen Arrows" on
+   * "Never", only B's seat label is left there.
    */
   private static void checkFirstPerson(ClientGameTestContext context, TestServerContext server) {
     run(server, "execute as @a run spectate");
@@ -281,10 +308,10 @@ public final class RestaurantRusherClientGameTest implements FabricClientGameTes
         unscaled.size() == 2 && unscaled.stream().allMatch(d -> d.scale() == size),
         "without distance scaling every label is Label Size " + size + ": " + unscaled);
 
-    context.runOnClient(mc -> RestaurantRusherConfig.showRingArrows = false);
+    context.runOnClient(mc -> RestaurantRusherConfig.offScreenArrows = OffScreenArrows.NEVER);
     List<ArrowHud.Drawn> seatOnly = frame(context);
     context.takeScreenshot(RestaurantRusherClient.MOD_ID + "_09_first_person_no_ring");
-    context.runOnClient(mc -> RestaurantRusherConfig.showRingArrows = true);
+    context.runOnClient(mc -> RestaurantRusherConfig.offScreenArrows = OffScreenArrows.ALWAYS);
     expect(
         seatOnly.size() == 1 && seatOnly.get(0).seatId() == b && seatOnly.get(0).onScreen(),
         "without ring arrows only seat B's seat label is drawn: " + seatOnly);
