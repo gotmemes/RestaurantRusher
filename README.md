@@ -8,8 +8,9 @@ that provides a helper HUD in tracking orders and customers.
   - Once it's taken, it shows the order number and the seconds left on it (`#7 41s`).
 - In first person (Mineplex's "First Person" preference), the arrows sit on a ring around your
   crosshair instead: top means ahead, bottom means behind you, and the sides mean turn that way.
-  They follow the way you face, so they stay right while you look down at a station. You can turn
-  the ring off and keep only the labels over the customers you can see.
+  They follow the way you face, so they stay right while you look down at a station.
+- You can keep arrows only for customers at yellow or red, only red, or none at all. The labels
+  over the customers you can see stay either way.
 - Customers on screen get the same label over their seat. In first person, nearer customers' labels
   are bigger.
 - A movable HUD lists all of them.

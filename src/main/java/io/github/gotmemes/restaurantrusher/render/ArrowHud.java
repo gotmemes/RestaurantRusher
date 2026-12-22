@@ -2,6 +2,7 @@ package io.github.gotmemes.restaurantrusher.render;
 
 import io.github.gotmemes.restaurantrusher.RestaurantRusherClient;
 import io.github.gotmemes.restaurantrusher.config.ArrowStyle;
+import io.github.gotmemes.restaurantrusher.config.OffScreenArrows;
 import io.github.gotmemes.restaurantrusher.config.RestaurantRusherConfig;
 import io.github.gotmemes.restaurantrusher.core.CustomerView;
 import io.github.gotmemes.restaurantrusher.core.Labels;
@@ -33,8 +34,10 @@ import org.polyfrost.compose.render.RenderContext;
  *
  * <p>In first person (Mineplex's preference; the camera is your own player) the arrows sit on a
  * ring around the crosshair instead, each pointing the way to turn ({@link Bearing}: top = ahead,
- * bottom = behind you), with the label outside it; seat labels can shrink with distance. "Show Ring
- * Arrows" off drops the ring (arrows and their labels) and keeps only the seat labels.
+ * bottom = behind you), with the label outside it; seat labels can shrink with distance.
+ *
+ * <p>"Off-Screen Arrows" ({@link OffScreenArrows}) picks which off-screen customers get an arrow
+ * and its label, by urgency, in both modes; the labels over seats on screen always stay.
  *
  * <p>Labels and the smooth arrow are drawn with OneConfig's renderer through PolyCompose's {@link
  * InlinePolyCanvas} (OneConfig 1.9.5+), in the "Label Style" options. If that ever fails, the
@@ -248,15 +251,19 @@ public final class ArrowHud implements HudElement {
             RestaurantRusherConfig.arrowSmoothing / 1000f);
 
     boolean scaleByDistance = ring && RestaurantRusherConfig.scaleLabelsByDistance;
-    boolean ringArrows = !ring || RestaurantRusherConfig.showRingArrows;
+    OffScreenArrows offScreen = RestaurantRusherConfig.offScreenArrows;
     Vec3 eye = camera.position();
     List<Marker> markers = new ArrayList<>(placed.size());
     List<Drawn> drawn = new ArrayList<>(placed.size());
     for (ArrowLayout.Placed p : placed) {
-      if (p.onScreen() ? !RestaurantRusherConfig.showOnScreenLabels : !ringArrows) {
+      CustomerView c = customers.get(p.index());
+      // Filtered after layout, so a hidden arrow keeps its place: one that turns red shows up
+      // where it would have been, and the others don't move to make room.
+      if (p.onScreen()
+          ? !RestaurantRusherConfig.showOnScreenLabels
+          : !offScreen.shows(c.urgency(now))) {
         continue;
       }
-      CustomerView c = customers.get(p.index());
       String text = texts.get(p.index());
       int argb = Labels.argb(c, now, colours);
       LabelStyle st = style;
