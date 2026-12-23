@@ -651,7 +651,8 @@ class CustomerTrackerTest {
     tick(1);
     b.alertShown = true;
     tick(20);
-    List<Labels.Row> rows = Labels.rows(tracker.snapshot(), 25, true, UrgencyColours.DEFAULT);
+    List<Labels.Row> rows =
+        Labels.rows(tracker.snapshot(), 25, true, UrgencyColours.DEFAULT, Labels.Highlight.NONE);
     assertEquals(List.of("6s", "25s"), rows.stream().map(Labels.Row::time).toList());
     assertEquals(UrgencyColours.DEFAULT.yellow(), rows.get(0).argb());
   }

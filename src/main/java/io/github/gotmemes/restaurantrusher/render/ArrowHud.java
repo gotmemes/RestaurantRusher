@@ -6,6 +6,7 @@ import io.github.gotmemes.restaurantrusher.config.OffScreenArrows;
 import io.github.gotmemes.restaurantrusher.config.RestaurantRusherConfig;
 import io.github.gotmemes.restaurantrusher.core.CustomerView;
 import io.github.gotmemes.restaurantrusher.core.Labels;
+import io.github.gotmemes.restaurantrusher.core.PlateMatch;
 import io.github.gotmemes.restaurantrusher.core.TrackerSnapshot;
 import io.github.gotmemes.restaurantrusher.core.UrgencyColours;
 import io.github.gotmemes.restaurantrusher.game.ChefLocator;
@@ -38,7 +39,8 @@ import org.polyfrost.compose.render.RenderContext;
  * bottom = behind you), with the label outside it; seat labels can shrink with distance.
  *
  * <p>"Off-Screen Arrows" ({@link OffScreenArrows}) picks which off-screen customers get an arrow
- * and its label, by urgency, in both modes; the labels over seats on screen always stay.
+ * and its label, by urgency, in both modes; the labels over seats on screen stay. "Hide Other
+ * Customers" drops both for everyone the plate you hold doesn't match ({@link PlateMatch}).
  *
  * <p>Markers are drawn farthest first, so where labels overlap the nearest customer's is on top.
  *
@@ -192,6 +194,8 @@ public final class ArrowHud implements HudElement {
     float radius = ARROW_SIZE / 2f * arrowScale;
     Font font = mc.font;
     UrgencyColours colours = RestaurantRusherConfig.urgencyColours();
+    PlateMatch match = RestaurantRusherClient.plateMatch(snap, now);
+    Labels.Highlight highlight = RestaurantRusherConfig.highlight(match);
 
     float ox;
     float oy;
@@ -281,8 +285,11 @@ public final class ArrowHud implements HudElement {
           : !offScreen.shows(c.urgency(now))) {
         continue;
       }
+      if (RestaurantRusherConfig.hideNonMatching && match.excludes(c)) {
+        continue;
+      }
       String text = texts.get(p.index());
-      int argb = Labels.argb(c, now, colours);
+      int argb = Labels.argb(c, now, colours, highlight);
       LabelStyle st = style;
       float[] half = halfs.get(p.index());
       boolean zoomed = p.onScreen() && scaleByDistance;

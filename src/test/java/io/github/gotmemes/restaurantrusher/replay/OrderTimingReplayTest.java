@@ -111,7 +111,8 @@ class OrderTimingReplayTest {
                 k.shown.add(new double[] {t, t + v.secondsLeft(t)});
               }
               for (Labels.Row row :
-                  Labels.rows(tracker.snapshot(), t, true, UrgencyColours.DEFAULT)) {
+                  Labels.rows(
+                      tracker.snapshot(), t, true, UrgencyColours.DEFAULT, Labels.Highlight.NONE)) {
                 if (row.what().equals("order")) {
                   res.problem(String.format("%.2f: %s is listed as \"order\"", t, row.who()));
                 }

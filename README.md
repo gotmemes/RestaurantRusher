@@ -16,6 +16,9 @@ that provides a helper HUD in tracking orders and customers.
 - A movable HUD lists all of them.
 - Green, yellow and red follow the order card's colours. You can pick your own colours for all
   three in the settings, and for the `...` shown while an order is being taken.
+- While you hold a customer's whole order, that customer's arrow, label and list row change colour.
+  If several customers ordered the same, it is the one with the least time left. You can also hide
+  the arrows and labels of everyone else until you serve it.
 - You can hide what the game itself shows over customers: the exclamation mark, the bubble
   with their order, the satisfaction face, the order number and the added seconds (`+17s`). Each has
   its own switch.

@@ -3,17 +3,21 @@ package io.github.gotmemes.restaurantrusher;
 import io.github.gotmemes.restaurantrusher.command.RestaurantRusherCommand;
 import io.github.gotmemes.restaurantrusher.config.RestaurantRusherConfig;
 import io.github.gotmemes.restaurantrusher.core.CustomerTracker;
+import io.github.gotmemes.restaurantrusher.core.Dish;
+import io.github.gotmemes.restaurantrusher.core.PlateMatch;
 import io.github.gotmemes.restaurantrusher.core.TrackerEvent;
 import io.github.gotmemes.restaurantrusher.core.TrackerSnapshot;
 import io.github.gotmemes.restaurantrusher.core.UrgencyAlarm;
 import io.github.gotmemes.restaurantrusher.game.IndicatorScanner;
 import io.github.gotmemes.restaurantrusher.game.OrderBarReader;
+import io.github.gotmemes.restaurantrusher.game.PlateReader;
 import io.github.gotmemes.restaurantrusher.hud.CustomerListHud;
 import io.github.gotmemes.restaurantrusher.render.ArrowHud;
 import io.github.gotmemes.restaurantrusher.util.AlertSounds;
 import io.github.gotmemes.restaurantrusher.util.PlayerFonts;
 import java.io.IOException;
 import java.nio.file.Path;
+import java.util.List;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallback;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLevelEvents;
@@ -50,6 +54,14 @@ public final class RestaurantRusherClient implements ClientModInitializer {
 
   /** When to play the urgency sound; ticked with the tracker. */
   private static final UrgencyAlarm ALARM = new UrgencyAlarm();
+
+  /** The finished dishes on the plate you carried at the last tick. */
+  private static volatile List<Dish> heldDishes = List.of();
+
+  /** The customers in {@code snap} the plate you carry can be served to. */
+  public static PlateMatch plateMatch(TrackerSnapshot snap, double now) {
+    return PlateMatch.of(snap.customers(), now, heldDishes);
+  }
 
   public static CustomerTracker tracker() {
     return TRACKER;
@@ -96,6 +108,7 @@ public final class RestaurantRusherClient implements ClientModInitializer {
       ALARM.reset();
       return;
     }
+    heldDishes = PlateReader.read(mc);
     double now = now();
     OrderBarReader.Result bar = OrderBarReader.read(mc);
     TRACKER.update(now, IndicatorScanner.scan(mc.level), bar.cards(), bar.present());
