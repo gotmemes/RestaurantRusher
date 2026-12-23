@@ -77,8 +77,8 @@ public final class RestaurantRusherClient implements ClientModInitializer {
     ClientLevelEvents.AFTER_CLIENT_LEVEL_CHANGE.register((client, level) -> TRACKER.leaveWorld());
     ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> TRACKER.leaveWorld());
 
-    HudElementRegistry.attachElementBefore(
-        VanillaHudElements.CHAT,
+    HudElementRegistry.attachElementAfter(
+        VanillaHudElements.MISC_OVERLAYS,
         Identifier.fromNamespaceAndPath(MOD_ID, "customer_arrows"),
         ArrowHud.INSTANCE);
     HudManager.register(new CustomerListHud(), RestaurantRusherConfig.INSTANCE.id);

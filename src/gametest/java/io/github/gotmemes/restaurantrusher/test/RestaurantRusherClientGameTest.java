@@ -34,6 +34,7 @@ import net.minecraft.network.chat.Style;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.bossevents.CustomBossEvent;
 import net.minecraft.util.RandomSource;
+import org.polyfrost.compose.mc.McGlyphs;
 import org.polyfrost.compose.render.PolyColor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -75,6 +76,9 @@ public final class RestaurantRusherClientGameTest implements FabricClientGameTes
   private static final Seat A = new Seat("rr_a", 0.5, -9.5);
   private static final Seat B = new Seat("rr_b", 2.0, 6.0);
   private static final Seat C = new Seat("rr_c", 0.5, -25.0);
+
+  /** Behind seat B as seen from the player, a touch to the side, so their labels overlap. */
+  private static final Seat D = new Seat("rr_d", 4.1, 12.6);
 
   @Override
   public void runTest(ClientGameTestContext context) {
@@ -158,6 +162,8 @@ public final class RestaurantRusherClientGameTest implements FabricClientGameTes
           afterServe.customers().size() == 2, "served customer is gone: " + afterServe.customers());
 
       checkFirstPerson(context, server);
+      checkOverlap(context, server);
+      shootUnderVanillaHud(context, server);
       checkHiddenUnderF1(context);
       checkCommandToggle(context);
       checkConfigCommand(context);
@@ -345,6 +351,69 @@ public final class RestaurantRusherClientGameTest implements FabricClientGameTes
     expect(
         seatOnly.size() == 1 && seatOnly.get(0).seatId() == b && seatOnly.get(0).onScreen(),
         "without ring arrows only seat B's seat label is drawn: " + seatOnly);
+  }
+
+  /**
+   * Seats B (6 blocks) and D (13 blocks) in line at eye level: B's label is larger and drawn after
+   * D's, so it covers it. Backing away a little at a time shrinks B's label a little every time, in
+   * both fonts.
+   */
+  private static void checkOverlap(ClientGameTestContext context, TestServerContext server) {
+    summonSeat(server, D, true);
+    run(server, String.format(Locale.ROOT, "tp @a %s 92 %s -15 0", EYE_X, EYE_Z));
+    context.waitTicks(10);
+    List<ArrowHud.Drawn> frame = frame(context);
+    context.takeScreenshot(RestaurantRusherClient.MOD_ID + "_10_overlap");
+    TrackerSnapshot snap = snapshot(context);
+    int b = seat(snap, B).seatId();
+    int d = seat(snap, D).seatId();
+    List<ArrowHud.Drawn> seats = frame.stream().filter(ArrowHud.Drawn::onScreen).toList();
+    expect(
+        seats.size() == 2 && seats.get(0).seatId() == d && seats.get(1).seatId() == b,
+        "the nearer seat B is drawn last, over seat D: " + seats);
+    expect(
+        seats.get(1).scale() > seats.get(0).scale(), "the nearer seat's label is larger: " + seats);
+    for (LabelFont font : LabelFont.values()) {
+      context.runOnClient(mc -> RestaurantRusherConfig.labelFont = font);
+      float previous = Float.MAX_VALUE;
+      for (int i = 0; i < 6; i++) {
+        double z = EYE_Z - 0.4 * i;
+        run(server, String.format(Locale.ROOT, "tp @a %s 92 %s -15 0", EYE_X, z));
+        context.waitTicks(10);
+        float scale =
+            frame(context).stream().filter(m -> m.seatId() == b).findFirst().orElseThrow().scale();
+        context.takeScreenshot(RestaurantRusherClient.MOD_ID + "_11_zoom_" + font + "_" + i);
+        expect(scale < previous, "seat B's label shrinks at step " + i + ": " + scale);
+        previous = scale;
+      }
+    }
+    context.runOnClient(mc -> RestaurantRusherConfig.labelFont = LabelFont.MINECRAFT);
+    expect(ArrowHud.INSTANCE.usedOneConfigRenderer(), "zoomed labels draw without failing");
+    // Without these glyphs, zoomed Minecraft-font labels silently fall back to text that jumps.
+    expect(
+        context.computeOnClient(
+            mc -> McGlyphs.getSource() != null && McGlyphs.getSource().invoke((int) '5') != null),
+        "OneConfig supplies the font's glyphs for smooth labels");
+  }
+
+  /**
+   * For looking at: seat B's label, at twice the size, under the crosshair and then under the
+   * hotbar. Spectators have neither, so the player is in creative (still flying) meanwhile.
+   */
+  private static void shootUnderVanillaHud(
+      ClientGameTestContext context, TestServerContext server) {
+    context.runOnClient(mc -> RestaurantRusherConfig.labelScale = 2f);
+    run(server, "gamemode creative @a");
+    for (int pitch : new int[] {0, -30}) {
+      run(server, String.format(Locale.ROOT, "tp @a %s 92 %s -15 %d", EYE_X, EYE_Z, pitch));
+      context.waitTicks(10);
+      expect(
+          frame(context).stream().anyMatch(ArrowHud.Drawn::onScreen), "a seat label at " + pitch);
+      context.takeScreenshot(RestaurantRusherClient.MOD_ID + "_12_under_hud_" + pitch);
+    }
+    run(server, "gamemode spectator @a");
+    context.waitTicks(10);
+    context.runOnClient(mc -> RestaurantRusherConfig.labelScale = 1f);
   }
 
   private static void checkOrdered(ClientGameTestContext context) {

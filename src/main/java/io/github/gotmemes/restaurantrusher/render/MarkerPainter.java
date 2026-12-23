@@ -31,7 +31,14 @@ public final class MarkerPainter {
 
   private static boolean poppinsBroken;
 
-  /** Poppins by name and size: distance-scaled labels draw several sizes in one frame. */
+  /**
+   * Zoomed Poppins is built once at this multiple of the label size and stretched from there. It
+   * sits inside the zoom range so that text is never shrunk below half, where filtering breaks up
+   * thin strokes, nor enlarged enough to look blurred.
+   */
+  private static final float POPPINS_ZOOM_BASE = 1.2f;
+
+  /** Poppins by name and size. */
   private static final Map<String, PolyFont> FONTS = new HashMap<>();
 
   private MarkerPainter() {}
@@ -40,9 +47,11 @@ public final class MarkerPainter {
   public static float[] textSize(String text, LabelStyle st) {
     if (st.font() == LabelFont.POPPINS && !poppinsBroken) {
       try {
-        PolyFont f = poppins(st);
+        PolyFont f = poppins(st.bold(), POPPINS_SIZE);
         PolyFont.Metrics m = f.getMetrics();
-        return new float[] {f.measureTextWidth(text), m.getDescent() - m.getAscent()};
+        return new float[] {
+          f.measureTextWidth(text) * st.scale(), (m.getDescent() - m.getAscent()) * st.scale()
+        };
       } catch (Throwable t) {
         poppinsFailed(t);
       }
@@ -61,19 +70,63 @@ public final class MarkerPainter {
     };
   }
 
-  /** The label centred on (cx, cy): its background box, then its text in {@code argb}. */
+  /**
+   * The label centred on (cx, cy): its background box, then its text in {@code argb}.
+   * Minecraft-font text is drawn on whole framebuffer pixels, so its box is moved onto them too;
+   * otherwise the text shifts inside the box as the label moves.
+   */
   public static void label(
-      RenderContext ctx, String text, float cx, float cy, int argb, LabelStyle st) {
-    float[] t = textSize(text, st);
-    float boxW = t[0] + 2 * PAD_X * st.scale();
-    float boxH = t[1] + (PAD_TOP + PAD_BOTTOM) * st.scale();
-    float boxX = cx - boxW / 2;
-    float boxY = cy - boxH / 2;
-    if (st.background() && (st.backgroundArgb() >>> 24) != 0) {
-      ctx.rect(
-          boxX, boxY, boxW, boxH, new PolyColor(st.backgroundArgb()), st.radius() * st.scale());
+      RenderContext ctx, String text, float cx, float cy, int argb, LabelStyle st, float guiScale) {
+    float[] half = labelHalfs(text, st);
+    float boxX = cx - half[0];
+    float boxY = cy - half[1];
+    if (st.font() == LabelFont.MINECRAFT) {
+      boxX = Math.round(boxX * guiScale) / guiScale;
+      boxY = Math.round(boxY * guiScale) / guiScale;
     }
+    box(ctx, boxX, boxY, 2 * half[0], 2 * half[1], st);
     text(ctx, text, boxX + PAD_X * st.scale(), boxY + PAD_TOP * st.scale(), argb, st);
+  }
+
+  /**
+   * The label centred on (cx, cy) at {@code zoom} times the style's scale, for a zoom that changes
+   * from frame to frame: size and position are continuous, nothing is moved onto whole pixels.
+   */
+  public static void zoomedLabel(
+      RenderContext ctx,
+      String text,
+      float cx,
+      float cy,
+      int argb,
+      LabelStyle st,
+      float zoom,
+      float guiScale) {
+    LabelStyle zoomed = st.withScale(zoom);
+    float[] half = labelHalfs(text, zoomed);
+    float boxX = cx - half[0];
+    float boxY = cy - half[1];
+    box(ctx, boxX, boxY, 2 * half[0], 2 * half[1], zoomed);
+    float x = boxX + PAD_X * zoomed.scale();
+    float y = boxY + PAD_TOP * zoomed.scale();
+    if (st.font() == LabelFont.POPPINS && !poppinsBroken) {
+      ctx.save();
+      try {
+        ctx.translate(x, y);
+        float stretch = zoom / POPPINS_ZOOM_BASE;
+        ctx.getRenderer().animatedScale(stretch, stretch);
+        text(ctx, text, 0, 0, argb, st.withScale(POPPINS_ZOOM_BASE));
+      } finally {
+        ctx.restore();
+      }
+    } else if (!SmoothPixelText.draw(ctx, text, x, y, argb, zoomed, guiScale)) {
+      text(ctx, text, x, y, argb, zoomed);
+    }
+  }
+
+  private static void box(RenderContext ctx, float x, float y, float w, float h, LabelStyle st) {
+    if (st.background() && (st.backgroundArgb() >>> 24) != 0) {
+      ctx.rect(x, y, w, h, new PolyColor(st.backgroundArgb()), st.radius() * st.scale());
+    }
   }
 
   /** {@code text} with its top-left at (x, y), with the style's shadow or outline. */
@@ -114,7 +167,7 @@ public final class MarkerPainter {
 
   private static void poppinsText(
       RenderContext ctx, String text, float x, float y, int argb, LabelStyle st) {
-    PolyFont f = poppins(st);
+    PolyFont f = poppins(st.bold(), POPPINS_SIZE * st.scale());
     float baseline = y - f.getMetrics().getAscent();
     PolyColor colour = new PolyColor(argb);
     if (st.effect() == TextEffect.OUTLINE) {
@@ -155,9 +208,8 @@ public final class MarkerPainter {
     ctx.fillPath(path, new PolyColor(argb));
   }
 
-  private static PolyFont poppins(LabelStyle st) {
-    String name = st.bold() ? "poppins-bold" : "poppins";
-    float size = POPPINS_SIZE * st.scale();
+  private static PolyFont poppins(boolean bold, float size) {
+    String name = bold ? "poppins-bold" : "poppins";
     return FONTS.computeIfAbsent(name + "@" + size, k -> new PolyFont(name, size));
   }
 
