@@ -7,12 +7,12 @@ import net.minecraft.world.entity.Entity;
 /**
  * Your own chef. During a round the server puts the camera on an overhead rig ({@code
  * item_display}, via {@code set_camera}); your chef's body is a stack of 8 displays whose root has
- * the rig's entity id + 1, with 7 passengers. Your real player entity floats at camera height and
- * is not where the chef is drawn.
+ * the rig's entity id + 1, with 7 passengers, plus whatever you carry. Your real player entity
+ * floats at camera height and is not where the chef is drawn.
  */
 public final class ChefLocator {
 
-  private static final int CHEF_PASSENGERS = 7;
+  private static final int BODY_PASSENGERS = 7;
 
   private ChefLocator() {}
 
@@ -23,7 +23,7 @@ public final class ChefLocator {
       return null;
     }
     Entity chef = mc.level.getEntity(camera.getId() + 1);
-    return chef instanceof Display.ItemDisplay && chef.getPassengers().size() == CHEF_PASSENGERS
+    return chef instanceof Display.ItemDisplay && chef.getPassengers().size() >= BODY_PASSENGERS
         ? chef
         : null;
   }
