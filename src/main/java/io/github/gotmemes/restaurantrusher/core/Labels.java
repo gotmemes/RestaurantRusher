@@ -1,16 +1,20 @@
 package io.github.gotmemes.restaurantrusher.core;
 
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.List;
 
 /** The text and colour shown for a customer, shared by the arrows and the customer-list HUD. */
 public final class Labels {
 
-  /** Neutral colour (opaque white, ARGB): ordering, or a time not known yet. */
+  /** Neutral colour (opaque white, ARGB): a time not known yet. */
   private static final int WHITE = 0xFFFFFFFF;
 
   private Labels() {}
+
+  /** One customer drawn in their own colour, whatever their urgency. */
+  public record Highlight(int seatId, int argb) {
+    public static final Highlight NONE = new Highlight(-1, 0);
+  }
 
   /**
    * {@code 23s} (seconds left to take the order), {@code ...} (being taken), or {@code #7 41s}
@@ -30,8 +34,17 @@ public final class Labels {
     };
   }
 
-  /** ARGB for the label and arrow: the urgency's colour from {@code colours}, else white. */
-  public static int argb(CustomerView c, double now, UrgencyColours colours) {
+  /**
+   * ARGB for the label, arrow and list row: {@code highlight}'s if it is on this customer, else the
+   * ordering or urgency colour from {@code colours}, else white.
+   */
+  public static int argb(CustomerView c, double now, UrgencyColours colours, Highlight highlight) {
+    if (c.seatId() == highlight.seatId()) {
+      return highlight.argb();
+    }
+    if (c.phase() == Phase.ORDERING) {
+      return colours.ordering();
+    }
     Urgency u = c.urgency(now);
     return u != null ? colours.of(u) : WHITE;
   }
@@ -79,18 +92,16 @@ public final class Labels {
    * its guess); unknown times go last.
    */
   public static List<Row> rows(
-      TrackerSnapshot snap, double now, boolean showOrderSeconds, UrgencyColours colours) {
+      TrackerSnapshot snap,
+      double now,
+      boolean showOrderSeconds,
+      UrgencyColours colours,
+      Highlight highlight) {
     List<CustomerView> sorted = new ArrayList<>(snap.customers());
-    sorted.sort(
-        Comparator.comparingDouble(
-                (CustomerView c) -> {
-                  double s = c.secondsLeft(now);
-                  return Double.isNaN(s) ? Double.MAX_VALUE : s;
-                })
-            .thenComparingInt(CustomerView::seatId));
+    sorted.sort(CustomerView.mostUrgentFirst(now));
     List<Row> rows = new ArrayList<>(sorted.size());
     for (CustomerView c : sorted) {
-      int rgb = argb(c, now, colours);
+      int rgb = argb(c, now, colours, highlight);
       switch (c.phase()) {
         case WAITING ->
             rows.add(new Row("new", "waiting to order", seconds(c.secondsLeft(now), "?"), rgb));

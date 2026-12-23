@@ -5,11 +5,15 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 
-/** The urgency colours come from the colour pickers; "ordering" and unknown stay opaque white. */
+/** The urgency and "ordering" colours come from the colour pickers; unknown stays opaque white. */
 class LabelsTest {
 
   private static final UrgencyColours PICKED =
-      new UrgencyColours(0xFF112233, 0x80445566, 0xFF778899);
+      new UrgencyColours(0xFF112233, 0x80445566, 0xFF778899, 0xFFAABBCC);
+
+  private static int argb(CustomerView c, double now) {
+    return Labels.argb(c, now, PICKED, Labels.Highlight.NONE);
+  }
 
   private static CustomerView waiting(double alertAt) {
     return new CustomerView(
@@ -51,17 +55,28 @@ class LabelsTest {
 
   @Test
   void colourPickersColourEachUrgency() {
-    assertEquals(0xFF112233, Labels.argb(waiting(0), 1, PICKED)); // 29 s left: green
-    assertEquals(0x80445566, Labels.argb(waiting(0), 20, PICKED)); // 10 s left: yellow, alpha kept
-    assertEquals(0xFF778899, Labels.argb(waiting(0), 27, PICKED)); // 3 s left: red
-    assertEquals(0xFF778899, Labels.argb(ordered(Urgency.RED), 0, PICKED));
+    assertEquals(0xFF112233, argb(waiting(0), 1)); // 29 s left: green
+    assertEquals(0x80445566, argb(waiting(0), 20)); // 10 s left: yellow, alpha kept
+    assertEquals(0xFF778899, argb(waiting(0), 27)); // 3 s left: red
+    assertEquals(0xFF778899, argb(ordered(Urgency.RED), 0));
     assertEquals(
         UrgencyColours.DEFAULT.yellow(),
-        Labels.argb(ordered(Urgency.YELLOW), 0, UrgencyColours.DEFAULT));
+        Labels.argb(ordered(Urgency.YELLOW), 0, UrgencyColours.DEFAULT, Labels.Highlight.NONE));
   }
 
   @Test
-  void neutralIsOpaqueWhite() {
+  void highlightRecoloursItsCustomerOnly() {
+    CustomerView c = ordered(Urgency.RED);
+    Labels.Highlight on = new Labels.Highlight(c.seatId(), 0xFF55FFFF);
+    assertEquals(0xFF55FFFF, Labels.argb(c, 0, PICKED, on));
+    TrackerSnapshot snap = new TrackerSnapshot(0, true, List.of(c));
+    assertEquals(0xFF55FFFF, Labels.rows(snap, 0, true, PICKED, on).getFirst().argb());
+    Labels.Highlight other = new Labels.Highlight(c.seatId() + 1, 0xFF55FFFF);
+    assertEquals(0xFF778899, Labels.argb(c, 0, PICKED, other));
+  }
+
+  @Test
+  void orderingHasItsColourAndUnknownIsWhite() {
     CustomerView ordering =
         new CustomerView(
             1,
@@ -79,8 +94,8 @@ class LabelsTest {
             null,
             null,
             Double.NaN);
-    assertEquals(0xFFFFFFFF, Labels.argb(ordering, 0, PICKED));
-    assertEquals(0xFFFFFFFF, Labels.argb(waiting(Double.NaN), 0, PICKED));
+    assertEquals(0xFFAABBCC, argb(ordering, 0));
+    assertEquals(0xFFFFFFFF, argb(waiting(Double.NaN), 0));
   }
 
   @Test

@@ -2,6 +2,8 @@ package io.github.gotmemes.restaurantrusher.config;
 
 import io.github.gotmemes.restaurantrusher.RestaurantRusherClient;
 import io.github.gotmemes.restaurantrusher.core.IndicatorKind;
+import io.github.gotmemes.restaurantrusher.core.Labels;
+import io.github.gotmemes.restaurantrusher.core.PlateMatch;
 import io.github.gotmemes.restaurantrusher.core.Urgency;
 import io.github.gotmemes.restaurantrusher.core.UrgencyColours;
 import io.github.gotmemes.restaurantrusher.util.AlertSounds;
@@ -19,6 +21,7 @@ import org.polyfrost.oneconfig.api.config.v1.annotations.Dropdown;
 import org.polyfrost.oneconfig.api.config.v1.annotations.Include;
 import org.polyfrost.oneconfig.api.config.v1.annotations.Keybind;
 import org.polyfrost.oneconfig.api.config.v1.annotations.MasterToggle;
+import org.polyfrost.oneconfig.api.config.v1.annotations.MultiSelectDropdown;
 import org.polyfrost.oneconfig.api.config.v1.annotations.Slider;
 import org.polyfrost.oneconfig.api.config.v1.annotations.Switch;
 import org.polyfrost.oneconfig.api.config.v1.annotations.Text;
@@ -34,6 +37,7 @@ public final class RestaurantRusherConfig extends Config {
   public static final String COLOURS = "Urgency Colours";
   public static final String FIRST_PERSON = "First Person";
   public static final String SOUND = "Urgency Sound";
+  public static final String HELD_PLATE = "Held Plate";
   public static final String CUSTOMER_ICONS = "Customer Icons";
 
   /**
@@ -57,15 +61,32 @@ public final class RestaurantRusherConfig extends Config {
       description = "Customers you can see get their label over the seat instead of an edge arrow.")
   public static boolean showOnScreenLabels = true;
 
-  @Dropdown(
-      title = "Off-Screen Arrows",
-      options = {"Always", "Yellow And Red", "Red Only", "Never"},
+  /** Flags for {@link ArrowFilter}, in its order. */
+  @MultiSelectDropdown(
+      title = "Off-Screen Arrows For",
+      options = {"Green", "Yellow", "Red", "Matching Orders"},
       category = GENERAL,
       subcategory = "Arrows",
       description =
           "Which customers you can't see get an arrow: at the screen edge, or on the ring around"
-              + " the crosshair in first person. The labels over the seats you can see stay.")
-  public static OffScreenArrows offScreenArrows = OffScreenArrows.ALWAYS;
+              + " the crosshair in first person. Pick any combination, or none. Customers with no"
+              + " time to show (...) need Green, Yellow and Red. Matching Orders: whoever ordered"
+              + " exactly what is on the plate you hold, at any colour. The labels over the seats"
+              + " you can see stay.")
+  public static boolean[] arrowsFor = {true, true, true, true};
+
+  /** Only read from files saved before {@link #arrowsFor} replaced it, then moved there. */
+  @Include public static OffScreenArrows offScreenArrows;
+
+  @Switch(
+      title = "Always Show New Customers",
+      category = GENERAL,
+      subcategory = "Arrows",
+      description =
+          "Customers waiting to order keep their label, arrow and exclamation mark, whatever"
+              + " Off-Screen Arrows For, Hide Other Customers and Hide Exclamation Marks would"
+              + " hide.")
+  public static boolean alwaysShowNew = false;
 
   @Switch(
       title = "Show Seconds Left On Orders",
@@ -125,7 +146,7 @@ public final class RestaurantRusherConfig extends Config {
 
   // --- First Person: Mineplex's first-person preference puts the camera on your own player, so
   // the arrows point from the crosshair on a ring instead of from your chef to the screen edge
-  // ("Off-Screen Arrows" picks which customers get one).
+  // ("Off-Screen Arrows For" picks which customers get one).
 
   @Slider(
       title = "Ring Radius (px)",
@@ -148,7 +169,26 @@ public final class RestaurantRusherConfig extends Config {
               + " they are: Label Size at 12 blocks, up to 1.5x close up, down to 0.6x far away.")
   public static boolean scaleLabelsByDistance = true;
 
-  // --- Customer Icons: what the game itself draws over customers. Independent of the arrows.
+  @Switch(
+      title = "Highlight Matching Order",
+      category = GENERAL,
+      subcategory = HELD_PLATE,
+      description =
+          "Recolours the customer whose whole order you are holding, in the arrows, labels and"
+              + " customer list. If several match, the one with the least time left.")
+  public static boolean highlightMatch = true;
+
+  @Color(title = "Match Colour", category = GENERAL, subcategory = HELD_PLATE)
+  public static PolyColor matchColor = new PolyColor(0xFFFFFF55, true, 4f);
+
+  @Switch(
+      title = "Hide Other Customers",
+      category = GENERAL,
+      subcategory = HELD_PLATE,
+      description =
+          "While you hold a customer's whole order, hides the arrows and labels of everyone it"
+              + " doesn't match. The customer list still shows them.")
+  public static boolean hideNonMatching = false;
 
   @Switch(
       title = "Hide Exclamation Marks",
@@ -208,6 +248,13 @@ public final class RestaurantRusherConfig extends Config {
       subcategory = COLOURS,
       description = "15% of the time left or less (the card's red).")
   public static PolyColor redColor = new PolyColor(0xFF000000 | Urgency.RED.cardRgb);
+
+  @Color(
+      title = "Ordering",
+      category = GENERAL,
+      subcategory = COLOURS,
+      description = "The ... shown while a customer's order is being taken.")
+  public static PolyColor orderingColor = new PolyColor(UrgencyColours.DEFAULT.ordering());
 
   // --- Urgency Sound: once when a customer turns red (UrgencyAlarm). Independent of the arrows.
 
@@ -393,7 +440,7 @@ public final class RestaurantRusherConfig extends Config {
     for (String option :
         new String[] {
           "showOnScreenLabels",
-          "offScreenArrows",
+          "arrowsFor",
           "showOrderSeconds",
           "arrowScale",
           "edgeMargin",
@@ -414,13 +461,14 @@ public final class RestaurantRusherConfig extends Config {
           "labelPadTop",
           "labelPadBottom",
           "ringRadius",
-          "scaleLabelsByDistance"
+          "scaleLabelsByDistance",
+          "hideNonMatching"
         }) {
       addDependency(option, "showArrows");
     }
     for (String option :
         new String[] {"arrowScale", "arrowStyle", "arrowSmoothing", "ringRadius"}) {
-      hideIf(option, () -> offScreenArrows == OffScreenArrows.NEVER);
+      hideIf(option, () -> !alwaysShowNew && !ArrowFilter.of(arrowsFor).any());
     }
     for (String option :
         new String[] {
@@ -432,6 +480,7 @@ public final class RestaurantRusherConfig extends Config {
         }) {
       addDependency(option, "playUrgencySound");
     }
+    addDependency("matchColor", "highlightMatch");
     hideIf("customSoundId", () -> urgencySound != AlertSound.CUSTOM);
     for (String option :
         new String[] {
@@ -466,6 +515,10 @@ public final class RestaurantRusherConfig extends Config {
       labelFontName = POPPINS;
     }
     labelFont = null;
+    if (offScreenArrows != null) {
+      arrowsFor = offScreenArrows.picked();
+      offScreenArrows = null;
+    }
     // Read each time the page opens, so fonts added since then are listed.
     Iterable<String> labels = () -> fontChoices("Minecraft", "Poppins").iterator();
     Iterable<String> values = () -> fontChoices(MINECRAFT, POPPINS).iterator();
@@ -498,10 +551,17 @@ public final class RestaurantRusherConfig extends Config {
     AlertSounds.play(true);
   }
 
+  /** The colour for the customer to serve first, if the player wants one. */
+  public static Labels.Highlight highlight(PlateMatch match) {
+    return highlightMatch
+        ? new Labels.Highlight(match.urgentSeatId(), matchColor.getArgb())
+        : Labels.Highlight.NONE;
+  }
+
   /** Whether the player hid the game's own display of this kind. */
   public static boolean hidesIndicator(IndicatorKind kind) {
     return switch (kind) {
-      case ALERT -> hideAlerts;
+      case ALERT -> hideAlerts && !alwaysShowNew;
       case SPEECH -> hideBubbles;
       case MOOD_HAPPY, MOOD_NEUTRAL, MOOD_ANGRY -> hideMoods;
       case ORDER_TAG -> hideOrderNumbers;
@@ -511,7 +571,8 @@ public final class RestaurantRusherConfig extends Config {
 
   /** The colour pickers' current values (ARGB). */
   public static UrgencyColours urgencyColours() {
-    return new UrgencyColours(greenColor.getArgb(), yellowColor.getArgb(), redColor.getArgb());
+    return new UrgencyColours(
+        greenColor.getArgb(), yellowColor.getArgb(), redColor.getArgb(), orderingColor.getArgb());
   }
 
   /**

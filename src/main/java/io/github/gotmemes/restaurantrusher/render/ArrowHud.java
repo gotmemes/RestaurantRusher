@@ -1,11 +1,13 @@
 package io.github.gotmemes.restaurantrusher.render;
 
 import io.github.gotmemes.restaurantrusher.RestaurantRusherClient;
+import io.github.gotmemes.restaurantrusher.config.ArrowFilter;
 import io.github.gotmemes.restaurantrusher.config.ArrowStyle;
-import io.github.gotmemes.restaurantrusher.config.OffScreenArrows;
 import io.github.gotmemes.restaurantrusher.config.RestaurantRusherConfig;
 import io.github.gotmemes.restaurantrusher.core.CustomerView;
 import io.github.gotmemes.restaurantrusher.core.Labels;
+import io.github.gotmemes.restaurantrusher.core.Phase;
+import io.github.gotmemes.restaurantrusher.core.PlateMatch;
 import io.github.gotmemes.restaurantrusher.core.TrackerSnapshot;
 import io.github.gotmemes.restaurantrusher.core.UrgencyColours;
 import io.github.gotmemes.restaurantrusher.game.ChefLocator;
@@ -37,8 +39,10 @@ import org.polyfrost.compose.render.RenderContext;
  * ring around the crosshair instead, each pointing the way to turn ({@link Bearing}: top = ahead,
  * bottom = behind you), with the label outside it; seat labels can shrink with distance.
  *
- * <p>"Off-Screen Arrows" ({@link OffScreenArrows}) picks which off-screen customers get an arrow
- * and its label, by urgency, in both modes; the labels over seats on screen always stay.
+ * <p>"Off-Screen Arrows For" ({@link ArrowFilter}) picks which off-screen customers get an arrow
+ * and its label, by urgency or by the plate you hold, in both modes; the labels over seats on
+ * screen stay. "Hide Other Customers" drops both for everyone the plate you hold doesn't match
+ * ({@link PlateMatch}).
  *
  * <p>Markers are drawn farthest first, so where labels overlap the nearest customer's is on top.
  *
@@ -192,6 +196,8 @@ public final class ArrowHud implements HudElement {
     float radius = ARROW_SIZE / 2f * arrowScale;
     Font font = mc.font;
     UrgencyColours colours = RestaurantRusherConfig.urgencyColours();
+    PlateMatch match = RestaurantRusherClient.plateMatch(snap, now);
+    Labels.Highlight highlight = RestaurantRusherConfig.highlight(match);
 
     float ox;
     float oy;
@@ -264,7 +270,7 @@ public final class ArrowHud implements HudElement {
             RestaurantRusherConfig.arrowSmoothing / 1000f);
 
     boolean scaleByDistance = ring && RestaurantRusherConfig.scaleLabelsByDistance;
-    OffScreenArrows offScreen = RestaurantRusherConfig.offScreenArrows;
+    ArrowFilter offScreen = ArrowFilter.of(RestaurantRusherConfig.arrowsFor);
     Vec3 eye = camera.position();
     placed.sort(
         Comparator.comparingDouble(
@@ -274,15 +280,19 @@ public final class ArrowHud implements HudElement {
     List<Drawn> drawn = new ArrayList<>(placed.size());
     for (ArrowLayout.Placed p : placed) {
       CustomerView c = customers.get(p.index());
+      boolean keepNew = RestaurantRusherConfig.alwaysShowNew && c.phase() == Phase.WAITING;
       // Filtered after layout, so a hidden arrow keeps its place: one that turns red shows up
       // where it would have been, and the others don't move to make room.
       if (p.onScreen()
           ? !RestaurantRusherConfig.showOnScreenLabels
-          : !offScreen.shows(c.urgency(now))) {
+          : !keepNew && !offScreen.shows(c.urgency(now), match.seatIds().contains(c.seatId()))) {
+        continue;
+      }
+      if (RestaurantRusherConfig.hideNonMatching && match.excludes(c) && !keepNew) {
         continue;
       }
       String text = texts.get(p.index());
-      int argb = Labels.argb(c, now, colours);
+      int argb = Labels.argb(c, now, colours, highlight);
       LabelStyle st = style;
       float[] half = halfs.get(p.index());
       boolean zoomed = p.onScreen() && scaleByDistance;
