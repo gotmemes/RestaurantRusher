@@ -105,7 +105,8 @@ class CustomerListHud : Hud(ID, "Restaurant Rush Customers", Hud.Category.INFO) 
 
     /** Not consulted in the HUD editor, where [preview] stands in for an empty list. */
     override fun shouldShow(): Boolean =
-        RestaurantRusherConfig.showCustomerList
+        RestaurantRusherConfig.modEnabled
+            && RestaurantRusherConfig.showCustomerList
             && rows.isNotEmpty()
             && !Minecraft.getInstance().gui.hud.isHidden
 

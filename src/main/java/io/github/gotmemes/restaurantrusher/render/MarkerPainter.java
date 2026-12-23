@@ -29,14 +29,14 @@ public final class MarkerPainter {
   /** Poppins size at scale 1, as OneConfig's HUDs use it (8 × text scale). */
   private static final float POPPINS_SIZE = 8;
 
-  private static boolean poppinsBroken;
-
   /**
    * Zoomed Poppins is built once at this multiple of the label size and stretched from there. It
    * sits inside the zoom range so that text is never shrunk below half, where filtering breaks up
    * thin strokes, nor enlarged enough to look blurred.
    */
   private static final float POPPINS_ZOOM_BASE = 1.2f;
+
+  private static boolean poppinsBroken;
 
   /** Poppins by name and size. */
   private static final Map<String, PolyFont> FONTS = new HashMap<>();
