@@ -21,6 +21,7 @@ import org.polyfrost.oneconfig.api.config.v1.annotations.Dropdown;
 import org.polyfrost.oneconfig.api.config.v1.annotations.Include;
 import org.polyfrost.oneconfig.api.config.v1.annotations.Keybind;
 import org.polyfrost.oneconfig.api.config.v1.annotations.MasterToggle;
+import org.polyfrost.oneconfig.api.config.v1.annotations.MultiSelectDropdown;
 import org.polyfrost.oneconfig.api.config.v1.annotations.Slider;
 import org.polyfrost.oneconfig.api.config.v1.annotations.Switch;
 import org.polyfrost.oneconfig.api.config.v1.annotations.Text;
@@ -60,15 +61,32 @@ public final class RestaurantRusherConfig extends Config {
       description = "Customers you can see get their label over the seat instead of an edge arrow.")
   public static boolean showOnScreenLabels = true;
 
-  @Dropdown(
-      title = "Off-Screen Arrows",
-      options = {"Always", "Yellow And Red", "Red Only", "Never"},
+  /** Flags for {@link ArrowFilter}, in its order. */
+  @MultiSelectDropdown(
+      title = "Off-Screen Arrows For",
+      options = {"Green", "Yellow", "Red", "Matching Orders"},
       category = GENERAL,
       subcategory = "Arrows",
       description =
           "Which customers you can't see get an arrow: at the screen edge, or on the ring around"
-              + " the crosshair in first person. The labels over the seats you can see stay.")
-  public static OffScreenArrows offScreenArrows = OffScreenArrows.ALWAYS;
+              + " the crosshair in first person. Pick any combination, or none. Customers with no"
+              + " time to show (...) need Green, Yellow and Red. Matching Orders: whoever ordered"
+              + " exactly what is on the plate you hold, at any colour. The labels over the seats"
+              + " you can see stay.")
+  public static boolean[] arrowsFor = {true, true, true, true};
+
+  /** Only read from files saved before {@link #arrowsFor} replaced it, then moved there. */
+  @Include public static OffScreenArrows offScreenArrows;
+
+  @Switch(
+      title = "Always Show New Customers",
+      category = GENERAL,
+      subcategory = "Arrows",
+      description =
+          "Customers waiting to order keep their label, arrow and exclamation mark, whatever"
+              + " Off-Screen Arrows For, Hide Other Customers and Hide Exclamation Marks would"
+              + " hide.")
+  public static boolean alwaysShowNew = false;
 
   @Switch(
       title = "Show Seconds Left On Orders",
@@ -128,7 +146,7 @@ public final class RestaurantRusherConfig extends Config {
 
   // --- First Person: Mineplex's first-person preference puts the camera on your own player, so
   // the arrows point from the crosshair on a ring instead of from your chef to the screen edge
-  // ("Off-Screen Arrows" picks which customers get one).
+  // ("Off-Screen Arrows For" picks which customers get one).
 
   @Slider(
       title = "Ring Radius (px)",
@@ -422,7 +440,7 @@ public final class RestaurantRusherConfig extends Config {
     for (String option :
         new String[] {
           "showOnScreenLabels",
-          "offScreenArrows",
+          "arrowsFor",
           "showOrderSeconds",
           "arrowScale",
           "edgeMargin",
@@ -450,7 +468,7 @@ public final class RestaurantRusherConfig extends Config {
     }
     for (String option :
         new String[] {"arrowScale", "arrowStyle", "arrowSmoothing", "ringRadius"}) {
-      hideIf(option, () -> offScreenArrows == OffScreenArrows.NEVER);
+      hideIf(option, () -> !alwaysShowNew && !ArrowFilter.of(arrowsFor).any());
     }
     for (String option :
         new String[] {
@@ -497,6 +515,10 @@ public final class RestaurantRusherConfig extends Config {
       labelFontName = POPPINS;
     }
     labelFont = null;
+    if (offScreenArrows != null) {
+      arrowsFor = offScreenArrows.picked();
+      offScreenArrows = null;
+    }
     // Read each time the page opens, so fonts added since then are listed.
     Iterable<String> labels = () -> fontChoices("Minecraft", "Poppins").iterator();
     Iterable<String> values = () -> fontChoices(MINECRAFT, POPPINS).iterator();
@@ -539,7 +561,7 @@ public final class RestaurantRusherConfig extends Config {
   /** Whether the player hid the game's own display of this kind. */
   public static boolean hidesIndicator(IndicatorKind kind) {
     return switch (kind) {
-      case ALERT -> hideAlerts;
+      case ALERT -> hideAlerts && !alwaysShowNew;
       case SPEECH -> hideBubbles;
       case MOOD_HAPPY, MOOD_NEUTRAL, MOOD_ANGRY -> hideMoods;
       case ORDER_TAG -> hideOrderNumbers;
