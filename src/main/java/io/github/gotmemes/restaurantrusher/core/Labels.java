@@ -7,7 +7,7 @@ import java.util.List;
 /** The text and colour shown for a customer, shared by the arrows and the customer-list HUD. */
 public final class Labels {
 
-  /** Neutral colour (opaque white, ARGB): ordering, or a time not known yet. */
+  /** Neutral colour (opaque white, ARGB): a time not known yet. */
   private static final int WHITE = 0xFFFFFFFF;
 
   private Labels() {}
@@ -30,8 +30,13 @@ public final class Labels {
     };
   }
 
-  /** ARGB for the label and arrow: the urgency's colour from {@code colours}, else white. */
+  /**
+   * ARGB for the label and arrow: the ordering or urgency colour from {@code colours}, else white.
+   */
   public static int argb(CustomerView c, double now, UrgencyColours colours) {
+    if (c.phase() == Phase.ORDERING) {
+      return colours.ordering();
+    }
     Urgency u = c.urgency(now);
     return u != null ? colours.of(u) : WHITE;
   }

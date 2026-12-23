@@ -5,11 +5,11 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 
-/** The urgency colours come from the colour pickers; "ordering" and unknown stay opaque white. */
+/** The urgency and "ordering" colours come from the colour pickers; unknown stays opaque white. */
 class LabelsTest {
 
   private static final UrgencyColours PICKED =
-      new UrgencyColours(0xFF112233, 0x80445566, 0xFF778899);
+      new UrgencyColours(0xFF112233, 0x80445566, 0xFF778899, 0xFFAABBCC);
 
   private static CustomerView waiting(double alertAt) {
     return new CustomerView(
@@ -61,7 +61,7 @@ class LabelsTest {
   }
 
   @Test
-  void neutralIsOpaqueWhite() {
+  void orderingHasItsColourAndUnknownIsWhite() {
     CustomerView ordering =
         new CustomerView(
             1,
@@ -79,7 +79,7 @@ class LabelsTest {
             null,
             null,
             Double.NaN);
-    assertEquals(0xFFFFFFFF, Labels.argb(ordering, 0, PICKED));
+    assertEquals(0xFFAABBCC, Labels.argb(ordering, 0, PICKED));
     assertEquals(0xFFFFFFFF, Labels.argb(waiting(Double.NaN), 0, PICKED));
   }
 
