@@ -546,13 +546,15 @@ public final class RestaurantRusherClientGameTest implements FabricClientGameTes
         "OneConfig's renderer survived every style");
   }
 
-  /** Text shadows are the game's until the labels' or the list's override colour is on. */
+  /** The list's text shadows are the game's, and so are the labels' until their override is on. */
   private static void checkShadowOverride(ClientGameTestContext context) {
     PolyColor before = context.computeOnClient(mc -> RestaurantRusherConfig.labelEffectColor);
     int listBefore = context.computeOnClient(mc -> customerList().getShadowColor());
     context.runOnClient(mc -> {
       RestaurantRusherConfig.labelEffectColor = new PolyColor(MAGENTA);
       customerList().setShadowColor(MAGENTA);
+      customerList().setTextItalic(true);
+      customerList().setTextUnderline(true);
     });
     context.waitTicks(3);
     Path off = context.takeScreenshot(RestaurantRusherClient.MOD_ID + "_16_game_shadow");
@@ -566,19 +568,9 @@ public final class RestaurantRusherClientGameTest implements FabricClientGameTes
     expect(labels > 0, "the labels' shadows take the override colour");
 
     context.runOnClient(mc -> {
-      customerList().setOverrideShadowColour(true);
-      customerList().setTextItalic(true);
-      customerList().setTextUnderline(true);
-    });
-    context.waitTicks(3);
-    Path both = context.takeScreenshot(RestaurantRusherClient.MOD_ID + "_17_override_shadow");
-    expect(count(both, MAGENTA) > labels, "the list's shadows take its override colour");
-
-    context.runOnClient(mc -> {
       RestaurantRusherConfig.labelOverrideShadow = false;
       RestaurantRusherConfig.labelEffectColor = before;
       customerList().setShadowColor(listBefore);
-      customerList().setOverrideShadowColour(false);
       customerList().setTextItalic(false);
       customerList().setTextUnderline(false);
     });
