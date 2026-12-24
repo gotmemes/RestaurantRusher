@@ -4,7 +4,6 @@ import com.mojang.blaze3d.platform.InputConstants;
 import io.github.gotmemes.restaurantrusher.RestaurantRusherClient;
 import io.github.gotmemes.restaurantrusher.config.AlertSound;
 import io.github.gotmemes.restaurantrusher.config.ArrowStyle;
-import io.github.gotmemes.restaurantrusher.config.LabelFont;
 import io.github.gotmemes.restaurantrusher.config.OffScreenArrows;
 import io.github.gotmemes.restaurantrusher.config.RestaurantRusherConfig;
 import io.github.gotmemes.restaurantrusher.config.TextEffect;
@@ -21,11 +20,18 @@ import io.github.gotmemes.restaurantrusher.game.IndicatorScanner;
 import io.github.gotmemes.restaurantrusher.game.OrderBarReader;
 import io.github.gotmemes.restaurantrusher.hud.CustomerListHud;
 import io.github.gotmemes.restaurantrusher.render.ArrowHud;
+import io.github.gotmemes.restaurantrusher.render.LabelStyle;
+import io.github.gotmemes.restaurantrusher.render.MarkerPainter;
 import io.github.gotmemes.restaurantrusher.util.AlertSounds;
+import io.github.gotmemes.restaurantrusher.util.PlayerFonts;
 import java.awt.image.BufferedImage;
 import java.io.IOException;
+import java.io.InputStream;
 import java.io.UncheckedIOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
@@ -45,6 +51,7 @@ import net.minecraft.server.bossevents.CustomBossEvent;
 import net.minecraft.util.RandomSource;
 import org.polyfrost.compose.mc.McGlyphs;
 import org.polyfrost.compose.render.PolyColor;
+import org.polyfrost.oneconfig.api.config.v1.ConfigManager;
 import org.polyfrost.oneconfig.api.hud.v1.HudManager;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -94,6 +101,8 @@ public final class RestaurantRusherClientGameTest implements FabricClientGameTes
   private static final int HOTBAR_WIDTH = 182;
 
   private static final int HOTBAR_HEIGHT = 22;
+
+  private static final int MAGENTA = 0xFFFF00FF;
 
   @Override
   public void runTest(ClientGameTestContext context) {
@@ -367,7 +376,7 @@ public final class RestaurantRusherClientGameTest implements FabricClientGameTes
   /**
    * Seats B (6 blocks) and D (13 blocks) in line at eye level: B's label is larger and drawn after
    * D's, so it covers it. Backing away a little at a time shrinks B's label a little every time, in
-   * both fonts.
+   * every font.
    */
   private static void checkOverlap(ClientGameTestContext context, TestServerContext server) {
     summonSeat(server, D, true);
@@ -384,8 +393,9 @@ public final class RestaurantRusherClientGameTest implements FabricClientGameTes
         "the nearer seat B is drawn last, over seat D: " + seats);
     expect(
         seats.get(1).scale() > seats.get(0).scale(), "the nearer seat's label is larger: " + seats);
-    for (LabelFont font : LabelFont.values()) {
-      context.runOnClient(mc -> RestaurantRusherConfig.labelFont = font);
+    for (String font :
+        List.of(RestaurantRusherConfig.MINECRAFT, RestaurantRusherConfig.POPPINS, "Unifont")) {
+      context.runOnClient(mc -> RestaurantRusherConfig.labelFontName = font);
       float previous = Float.MAX_VALUE;
       for (int i = 0; i < 6; i++) {
         double z = EYE_Z - 0.4 * i;
@@ -393,12 +403,23 @@ public final class RestaurantRusherClientGameTest implements FabricClientGameTes
         context.waitTicks(10);
         float scale =
             frame(context).stream().filter(m -> m.seatId() == b).findFirst().orElseThrow().scale();
-        context.takeScreenshot(RestaurantRusherClient.MOD_ID + "_11_zoom_" + font + "_" + i);
+        String name = font.replace("builtin:", "");
+        context.takeScreenshot(RestaurantRusherClient.MOD_ID + "_11_zoom_" + name + "_" + i);
         expect(scale < previous, "seat B's label shrinks at step " + i + ": " + scale);
         previous = scale;
       }
     }
-    context.runOnClient(mc -> RestaurantRusherConfig.labelFont = LabelFont.MINECRAFT);
+    context.runOnClient(mc -> {
+      RestaurantRusherConfig.labelFontName = RestaurantRusherConfig.MINECRAFT;
+      RestaurantRusherConfig.labelBold = true;
+      RestaurantRusherConfig.labelRadius = 14;
+    });
+    context.waitTicks(3);
+    context.takeScreenshot(RestaurantRusherClient.MOD_ID + "_11_zoom_bold");
+    context.runOnClient(mc -> {
+      RestaurantRusherConfig.labelBold = false;
+      RestaurantRusherConfig.labelRadius = 2;
+    });
     expect(ArrowHud.INSTANCE.usedOneConfigRenderer(), "zoomed labels draw without failing");
     // Without these glyphs, zoomed Minecraft-font labels silently fall back to text that jumps.
     expect(
@@ -446,11 +467,15 @@ public final class RestaurantRusherClientGameTest implements FabricClientGameTes
 
   /** The pixels across the hotbar's width, {@code up} GUI pixels from the screen's bottom. */
   private static int[] hotbarRow(Path screenshot, int guiScale, int up) {
+    BufferedImage image = read(screenshot);
+    int width = HOTBAR_WIDTH * guiScale;
+    int x = (image.getWidth() - width) / 2;
+    return image.getRGB(x, image.getHeight() - up * guiScale, width, 1, null, 0, width);
+  }
+
+  private static BufferedImage read(Path screenshot) {
     try {
-      BufferedImage image = ImageIO.read(screenshot.toFile());
-      int width = HOTBAR_WIDTH * guiScale;
-      int x = (image.getWidth() - width) / 2;
-      return image.getRGB(x, image.getHeight() - up * guiScale, width, 1, null, 0, width);
+      return ImageIO.read(screenshot.toFile());
     } catch (IOException e) {
       throw new UncheckedIOException(e);
     }
@@ -484,19 +509,24 @@ public final class RestaurantRusherClientGameTest implements FabricClientGameTes
         context.computeOnClient(mc -> ArrowHud.INSTANCE.usedOneConfigRenderer()),
         "labels drawn with OneConfig's renderer (InlinePolyCanvas)");
 
+    checkShadowOverride(context);
+    checkPadding(context);
+    checkLabelHeight(context);
+
     context.runOnClient(mc -> RestaurantRusherConfig.labelEffect = TextEffect.OUTLINE);
     styleShot(context, RestaurantRusherClient.MOD_ID + "_03_outline");
 
     context.runOnClient(mc -> {
       RestaurantRusherConfig.labelEffect = TextEffect.SHADOW;
-      RestaurantRusherConfig.labelFont = LabelFont.POPPINS;
+      RestaurantRusherConfig.labelFontName = RestaurantRusherConfig.POPPINS;
       RestaurantRusherConfig.labelRadius = 4;
       RestaurantRusherConfig.labelScale = 1.2f;
     });
     styleShot(context, RestaurantRusherClient.MOD_ID + "_04_poppins");
+    checkCustomFont(context);
 
     context.runOnClient(mc -> {
-      RestaurantRusherConfig.labelFont = LabelFont.MINECRAFT;
+      RestaurantRusherConfig.labelFontName = RestaurantRusherConfig.MINECRAFT;
       RestaurantRusherConfig.labelBold = true;
       RestaurantRusherConfig.labelBackground = false;
       RestaurantRusherConfig.labelScale = 1f;
@@ -514,6 +544,165 @@ public final class RestaurantRusherClientGameTest implements FabricClientGameTes
     expect(
         context.computeOnClient(mc -> ArrowHud.INSTANCE.usedOneConfigRenderer()),
         "OneConfig's renderer survived every style");
+  }
+
+  /** The list's text shadows are the game's, and so are the labels' until their override is on. */
+  private static void checkShadowOverride(ClientGameTestContext context) {
+    PolyColor before = context.computeOnClient(mc -> RestaurantRusherConfig.labelEffectColor);
+    int listBefore = context.computeOnClient(mc -> customerList().getShadowColor());
+    context.runOnClient(mc -> {
+      RestaurantRusherConfig.labelEffectColor = new PolyColor(MAGENTA);
+      customerList().setShadowColor(MAGENTA);
+      customerList().setTextItalic(true);
+      customerList().setTextUnderline(true);
+    });
+    context.waitTicks(3);
+    Path off = context.takeScreenshot(RestaurantRusherClient.MOD_ID + "_16_game_shadow");
+    expect(count(off, MAGENTA) == 0, "the override colours stay unused while off");
+
+    context.runOnClient(mc -> RestaurantRusherConfig.labelOverrideShadow = true);
+    context.waitTicks(3);
+    int labels =
+        count(
+            context.takeScreenshot(RestaurantRusherClient.MOD_ID + "_17_override_labels"), MAGENTA);
+    expect(labels > 0, "the labels' shadows take the override colour");
+
+    context.runOnClient(mc -> {
+      RestaurantRusherConfig.labelOverrideShadow = false;
+      RestaurantRusherConfig.labelEffectColor = before;
+      customerList().setShadowColor(listBefore);
+      customerList().setTextItalic(false);
+      customerList().setTextUnderline(false);
+    });
+  }
+
+  private static int count(Path screenshot, int argb) {
+    BufferedImage image = read(screenshot);
+    int[] pixels =
+        image.getRGB(0, 0, image.getWidth(), image.getHeight(), null, 0, image.getWidth());
+    return (int) Arrays.stream(pixels).filter(p -> p == argb).count();
+  }
+
+  /** Each padding option widens the label's box by its own amount. */
+  private static void checkPadding(ClientGameTestContext context) {
+    float[] before = context.computeOnClient(mc -> halfs());
+    context.runOnClient(mc -> {
+      RestaurantRusherConfig.labelPadLeft += 8;
+      RestaurantRusherConfig.labelPadBottom += 4;
+    });
+    float[] after = context.computeOnClient(mc -> halfs());
+    expect(
+        after[0] == before[0] + 4 && after[1] == before[1] + 2,
+        "padding grows the box: " + Arrays.toString(before) + " " + Arrays.toString(after));
+    styleShot(context, RestaurantRusherClient.MOD_ID + "_18_padding");
+    context.runOnClient(mc -> {
+      RestaurantRusherConfig.labelPadLeft -= 8;
+      RestaurantRusherConfig.labelPadBottom -= 4;
+    });
+  }
+
+  private static void checkLabelHeight(ClientGameTestContext context) {
+    float before = onScreenLabelY(context);
+    context.runOnClient(mc -> RestaurantRusherConfig.labelHeight += 0.5f);
+    context.waitTicks(20);
+    float raised = onScreenLabelY(context);
+    expect(raised < before - 2, "a higher label is further up: " + before + " to " + raised);
+    context.takeScreenshot(RestaurantRusherClient.MOD_ID + "_19_label_height");
+    context.runOnClient(mc -> RestaurantRusherConfig.labelHeight -= 0.5f);
+    context.waitTicks(20);
+  }
+
+  private static float onScreenLabelY(ClientGameTestContext context) {
+    return frame(context).stream().filter(ArrowHud.Drawn::onScreen).findFirst().orElseThrow().y();
+  }
+
+  private static float[] halfs() {
+    return MarkerPainter.labelHalfs("30s", LabelStyle.fromConfig());
+  }
+
+  /**
+   * Fonts put in OneConfig's fonts folder, as its font installer does, reach the labels and the
+   * customer list, without one called "Minecraft" replacing the game's. They stay installed for
+   * {@link #checkOverlap}.
+   */
+  private static void checkCustomFont(ClientGameTestContext context) {
+    context.runOnClient(mc -> {
+      installFont("unifont/unifont.otf");
+      installFont("minecraft/Minecraft-Regular.otf");
+      PlayerFonts.rescan();
+    });
+    context.waitFor(mc -> PlayerFonts.families().size() == 2);
+    expect(
+        fontOptions(context, "options")
+            .equals(List.of("Minecraft", "Poppins", "Minecraft", "Unifont")),
+        "the font dropdown lists OneConfig's fonts: " + fontOptions(context, "options"));
+    expect(
+        fontOptions(context, "optionValues")
+            .equals(
+                List.of(
+                    RestaurantRusherConfig.MINECRAFT,
+                    RestaurantRusherConfig.POPPINS,
+                    "Minecraft",
+                    "Unifont")),
+        "the two Minecraft entries differ: " + fontOptions(context, "optionValues"));
+
+    context.runOnClient(mc -> RestaurantRusherConfig.labelFontName = "Minecraft");
+    context.waitFor(mc -> LabelStyle.fromConfig().face() != null);
+    context.runOnClient(
+        mc -> RestaurantRusherConfig.labelFontName = RestaurantRusherConfig.MINECRAFT);
+    expect(
+        context.computeOnClient(mc -> LabelStyle.fromConfig().face() == null),
+        "the built-in choice stays the game's font");
+
+    context.runOnClient(mc -> {
+      RestaurantRusherConfig.labelFontName = "Unifont";
+      customerList().setFontFamily("Unifont");
+    });
+    context.waitFor(mc -> LabelStyle.fromConfig().face() != null);
+    styleShot(context, RestaurantRusherClient.MOD_ID + "_15_custom_font");
+    context.runOnClient(mc -> {
+      RestaurantRusherConfig.labelFontName = "No Such Font";
+      customerList().setFontFamily("");
+    });
+    context.waitTicks(20);
+    expect(
+        context.computeOnClient(mc -> LabelStyle.fromConfig().face() == null),
+        "an unknown font falls back to Minecraft's");
+    expect(
+        fontOptions(context, "options").getLast().equals("No Such Font"),
+        "a picked font whose file is gone stays listed");
+  }
+
+  private static void installFont(String bundled) {
+    Path target = ConfigManager.core().getFolder().resolve("OneConfig/fonts");
+    try (InputStream font =
+        HudManager.class.getResourceAsStream("/assets/oneconfig/fonts/" + bundled)) {
+      Files.createDirectories(target);
+      Files.copy(
+          font,
+          target.resolve(Path.of(bundled).getFileName()),
+          StandardCopyOption.REPLACE_EXISTING);
+    } catch (IOException e) {
+      throw new UncheckedIOException(e);
+    }
+  }
+
+  private static List<String> fontOptions(ClientGameTestContext context, String key) {
+    return context.computeOnClient(mc -> {
+      Iterable<String> listed =
+          RestaurantRusherConfig.INSTANCE.getTree().getProp("labelFontName").getMetadata(key);
+      List<String> options = new ArrayList<>();
+      listed.forEach(options::add);
+      return options;
+    });
+  }
+
+  private static CustomerListHud customerList() {
+    return HudManager.instances().stream()
+        .filter(CustomerListHud.class::isInstance)
+        .map(CustomerListHud.class::cast)
+        .findFirst()
+        .orElseThrow();
   }
 
   private static void styleShot(ClientGameTestContext context, String name) {
@@ -620,9 +809,7 @@ public final class RestaurantRusherClientGameTest implements FabricClientGameTes
   }
 
   private static boolean listShown(ClientGameTestContext context) {
-    return context.computeOnClient(mc ->
-        HudManager.instances().stream()
-            .anyMatch(h -> h instanceof CustomerListHud && h.shouldShow()));
+    return context.computeOnClient(mc -> customerList().shouldShow());
   }
 
   private static void checkConfigCommand(ClientGameTestContext context) {

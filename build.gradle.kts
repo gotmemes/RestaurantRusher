@@ -2,7 +2,7 @@
 // (not `fabric-loom` / `fabric-loom-remap`) does no remapping: there is no `mappings` line,
 // dependencies are plain `implementation`, and the shipped artifact is `jar`, not `remapJar`.
 //
-// The project is Java except the customer-list HUD (src/main/kotlin/.../hud/CustomerListHud.kt):
+// The project is Java except the customer-list HUD (src/main/kotlin):
 // OneConfig v1 HUDs are Compose (`@Composable Content()`), which needs the Kotlin + Compose
 // compiler plugins. Their version is kotlin_version (gradle.properties), set in
 // settings.gradle.kts.

@@ -29,7 +29,7 @@ public enum IndicatorKind {
   MOOD_HAPPY,
   /** {@code rr:neutral} or glyph {@code U+E004}: about half the order's time left. */
   MOOD_NEUTRAL,
-  /** {@code rr:angry} or glyph {@code U+E005}: about 15 % left. */
+  /** {@code rr:angry} or glyph {@code U+E005}: about 15% left. */
   MOOD_ANGRY,
   /** A {@code text_display} reading {@code +17s}: served, the time added to the clock. */
   SERVED_TEXT,

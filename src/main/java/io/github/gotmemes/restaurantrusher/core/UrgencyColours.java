@@ -5,7 +5,7 @@ package io.github.gotmemes.restaurantrusher.core;
  *
  * @param green plenty of time left
  * @param yellow running low (half the time or less)
- * @param red about to expire (15 % or less)
+ * @param red about to expire (15% or less)
  */
 public record UrgencyColours(int green, int yellow, int red) {
 

@@ -5,6 +5,9 @@ import io.github.gotmemes.restaurantrusher.core.Urgency;
 import io.github.gotmemes.restaurantrusher.core.UrgencyColours;
 import io.github.gotmemes.restaurantrusher.util.AlertSounds;
 import io.github.gotmemes.restaurantrusher.util.Messages;
+import io.github.gotmemes.restaurantrusher.util.PlayerFonts;
+import java.util.ArrayList;
+import java.util.List;
 import org.polyfrost.compose.render.PolyColor;
 import org.polyfrost.oneconfig.api.config.v1.Config;
 import org.polyfrost.oneconfig.api.config.v1.Property;
@@ -12,6 +15,7 @@ import org.polyfrost.oneconfig.api.config.v1.Tree;
 import org.polyfrost.oneconfig.api.config.v1.annotations.Button;
 import org.polyfrost.oneconfig.api.config.v1.annotations.Color;
 import org.polyfrost.oneconfig.api.config.v1.annotations.Dropdown;
+import org.polyfrost.oneconfig.api.config.v1.annotations.Include;
 import org.polyfrost.oneconfig.api.config.v1.annotations.Keybind;
 import org.polyfrost.oneconfig.api.config.v1.annotations.MasterToggle;
 import org.polyfrost.oneconfig.api.config.v1.annotations.Slider;
@@ -163,7 +167,7 @@ public final class RestaurantRusherConfig extends Config {
       title = "About To Expire",
       category = GENERAL,
       subcategory = COLOURS,
-      description = "15 % of the time left or less (the card's red).")
+      description = "15% of the time left or less (the card's red).")
   public static PolyColor redColor = new PolyColor(0xFF000000 | Urgency.RED.cardRgb);
 
   // --- Urgency Sound: once when a customer turns red (UrgencyAlarm). Independent of the arrows.
@@ -174,7 +178,7 @@ public final class RestaurantRusherConfig extends Config {
       subcategory = SOUND,
       description =
           "A sound when a customer turns red: 4.5 s left to take their order, or their card at"
-              + " 15 %. Not for customers already red when you join.")
+              + " 15%. Not for customers already red when you join.")
   public static boolean playUrgencySound = false;
 
   @Dropdown(
@@ -227,12 +231,20 @@ public final class RestaurantRusherConfig extends Config {
   // --- Label Style: the arrow labels and the labels over seats. They move with the customers, so
   // they can't be styled in the HUD editor like the customer list; these mirror its text options.
 
+  // Not plain names: a player can add their own font family called "Minecraft" or "Poppins".
+  public static final String MINECRAFT = "builtin:minecraft";
+  public static final String POPPINS = "builtin:poppins";
+
+  /** {@link #MINECRAFT}, {@link #POPPINS} or a font family the player added to OneConfig. */
   @Dropdown(
       title = "Font",
-      options = {"Minecraft", "Poppins"},
       category = GENERAL,
-      subcategory = LABELS)
-  public static LabelFont labelFont = LabelFont.MINECRAFT;
+      subcategory = LABELS,
+      description = "Includes the fonts you added to OneConfig.")
+  public static String labelFontName = MINECRAFT;
+
+  /** Only read from files saved up to 1.5.0, then moved to {@link #labelFontName}. */
+  @Include public static LabelFont labelFont;
 
   @Dropdown(
       title = "Text Effect",
@@ -242,6 +254,15 @@ public final class RestaurantRusherConfig extends Config {
       description =
           "Drawn behind the text and the smooth arrow. Outline is OneConfig's full shadow.")
   public static TextEffect labelEffect = TextEffect.SHADOW;
+
+  @Switch(
+      title = "Override Shadow Colour",
+      category = GENERAL,
+      subcategory = LABELS,
+      description =
+          "Off: Minecraft's own shadow colours, with any changes other mods make to them. On: the"
+              + " colour below.")
+  public static boolean labelOverrideShadow = false;
 
   @Color(title = "Shadow / Outline Colour", category = GENERAL, subcategory = LABELS)
   public static PolyColor labelEffectColor = new PolyColor(0xFF000000);
@@ -258,34 +279,69 @@ public final class RestaurantRusherConfig extends Config {
       subcategory = LABELS,
       description =
           "The Minecraft font snaps to the nearest size that stays sharp at your GUI scale, except"
-              + " on labels scaled by distance. Poppins takes any size.")
+              + " on labels scaled by distance. Other fonts take any size.")
   public static float labelScale = 1f;
+
+  @Slider(
+      title = "Label Height (blocks)",
+      min = -6f,
+      max = 6f,
+      step = 0.1f,
+      category = GENERAL,
+      subcategory = LABELS,
+      description = "How far labels float above the customers you can see.")
+  public static float labelHeight = 0.6f;
 
   @Switch(title = "Label Background", category = GENERAL, subcategory = LABELS)
   public static boolean labelBackground = true;
 
   @Color(title = "Background Colour", category = GENERAL, subcategory = LABELS)
-  public static PolyColor labelBackgroundColor = new PolyColor(0x90000000);
+  public static PolyColor labelBackgroundColor = new PolyColor(0x80000000);
 
   @Slider(
       title = "Corner Radius (px)",
       min = 0,
-      max = 6,
+      max = 14,
       step = 1,
       category = GENERAL,
       subcategory = LABELS)
   public static int labelRadius = 2;
 
-  // --- Customer List: its position and text style are in the HUD editor.
-
-  @Switch(
-      title = "Show Customer List HUD",
+  @Slider(
+      title = "Left Padding (px)",
+      min = 0,
+      max = 10,
+      step = 1,
       category = GENERAL,
-      subcategory = "Customer List",
-      description =
-          "A movable list of every waiting customer, most urgent first."
-              + " Place it in the HUD editor.")
-  public static boolean showCustomerList = true;
+      subcategory = LABELS)
+  public static int labelPadLeft = 2;
+
+  @Slider(
+      title = "Right Padding (px)",
+      min = 0,
+      max = 10,
+      step = 1,
+      category = GENERAL,
+      subcategory = LABELS)
+  public static int labelPadRight = 2;
+
+  @Slider(
+      title = "Top Padding (px)",
+      min = 0,
+      max = 10,
+      step = 1,
+      category = GENERAL,
+      subcategory = LABELS)
+  public static int labelPadTop = 2;
+
+  @Slider(
+      title = "Bottom Padding (px)",
+      min = 0,
+      max = 10,
+      step = 1,
+      category = GENERAL,
+      subcategory = LABELS)
+  public static int labelPadBottom = 1;
 
   public static final RestaurantRusherConfig INSTANCE = new RestaurantRusherConfig();
 
@@ -304,14 +360,20 @@ public final class RestaurantRusherConfig extends Config {
           "edgeMargin",
           "arrowStyle",
           "arrowSmoothing",
-          "labelFont",
+          "labelFontName",
           "labelEffect",
+          "labelOverrideShadow",
           "labelEffectColor",
           "labelBold",
           "labelScale",
+          "labelHeight",
           "labelBackground",
           "labelBackgroundColor",
           "labelRadius",
+          "labelPadLeft",
+          "labelPadRight",
+          "labelPadTop",
+          "labelPadBottom",
           "ringRadius",
           "scaleLabelsByDistance"
         }) {
@@ -332,9 +394,23 @@ public final class RestaurantRusherConfig extends Config {
       addDependency(option, "playUrgencySound");
     }
     hideIf("customSoundId", () -> urgencySound != AlertSound.CUSTOM);
-    addDependency("labelBackgroundColor", "labelBackground");
-    addDependency("labelRadius", "labelBackground");
-    hideIf("labelEffectColor", () -> labelEffect == TextEffect.NONE);
+    for (String option :
+        new String[] {
+          "labelBackgroundColor",
+          "labelRadius",
+          "labelPadLeft",
+          "labelPadRight",
+          "labelPadTop",
+          "labelPadBottom"
+        }) {
+      addDependency(option, "labelBackground");
+    }
+    hideIf("labelOverrideShadow", () -> labelEffect != TextEffect.SHADOW);
+    hideIf(
+        "labelEffectColor",
+        () ->
+            labelEffect == TextEffect.NONE
+                || (labelEffect == TextEffect.SHADOW && !labelOverrideShadow));
   }
 
   /**
@@ -347,6 +423,29 @@ public final class RestaurantRusherConfig extends Config {
   @Override
   protected void onInitialized(Tree tree) {
     KeybindManager.refreshMinecraftBinding(toggleKey);
+    if (labelFont == LabelFont.POPPINS) {
+      labelFontName = POPPINS;
+    }
+    labelFont = null;
+    // Read each time the page opens, so fonts added since then are listed.
+    Iterable<String> labels = () -> fontChoices("Minecraft", "Poppins").iterator();
+    Iterable<String> values = () -> fontChoices(MINECRAFT, POPPINS).iterator();
+    tree.getProp("labelFontName").addMetadata("options", labels);
+    tree.getProp("labelFontName").addMetadata("optionValues", values);
+  }
+
+  /**
+   * The font dropdown's entries, as in OneConfig's HUD editor: the built-in fonts, the added ones,
+   * and the picked one even if its file is gone.
+   */
+  private static List<String> fontChoices(String minecraft, String poppins) {
+    List<String> choices = new ArrayList<>(List.of(minecraft, poppins));
+    List<String> added = PlayerFonts.families();
+    choices.addAll(added);
+    if (!List.of(MINECRAFT, POPPINS).contains(labelFontName) && !added.contains(labelFontName)) {
+      choices.add(labelFontName);
+    }
+    return choices;
   }
 
   /** Plays the urgency sound now, with a OneConfig toast if its id isn't a known sound. */
