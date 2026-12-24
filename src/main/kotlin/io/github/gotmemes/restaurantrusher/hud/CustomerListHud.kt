@@ -111,8 +111,6 @@ class CustomerListHud : Hud(ID, "Restaurant Rush Customers", Hud.Category.INFO) 
 
     override fun showByDefault(): Boolean = true
 
-    override fun deletable(): Boolean = false
-
     override fun multipleInstancesAllowed(): Boolean = false
 
     override fun defaultPosition(): Pair<Float, Float> = 10f to 60f
