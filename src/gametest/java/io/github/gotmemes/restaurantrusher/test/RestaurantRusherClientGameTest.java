@@ -8,6 +8,7 @@ import io.github.gotmemes.restaurantrusher.config.OffScreenArrows;
 import io.github.gotmemes.restaurantrusher.config.RestaurantRusherConfig;
 import io.github.gotmemes.restaurantrusher.config.TextEffect;
 import io.github.gotmemes.restaurantrusher.core.CustomerView;
+import io.github.gotmemes.restaurantrusher.core.Dish;
 import io.github.gotmemes.restaurantrusher.core.Indicator;
 import io.github.gotmemes.restaurantrusher.core.IndicatorKind;
 import io.github.gotmemes.restaurantrusher.core.OrderBarParser;
@@ -18,6 +19,7 @@ import io.github.gotmemes.restaurantrusher.core.UrgencyColours;
 import io.github.gotmemes.restaurantrusher.game.ChefLocator;
 import io.github.gotmemes.restaurantrusher.game.IndicatorScanner;
 import io.github.gotmemes.restaurantrusher.game.OrderBarReader;
+import io.github.gotmemes.restaurantrusher.game.PlateReader;
 import io.github.gotmemes.restaurantrusher.hud.CustomerListHud;
 import io.github.gotmemes.restaurantrusher.render.ArrowHud;
 import io.github.gotmemes.restaurantrusher.render.LabelStyle;
@@ -43,6 +45,7 @@ import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestServerContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
 import net.minecraft.client.sounds.SoundEventListener;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.FontDescription;
 import net.minecraft.network.chat.MutableComponent;
@@ -50,6 +53,8 @@ import net.minecraft.network.chat.Style;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.bossevents.CustomBossEvent;
 import net.minecraft.util.RandomSource;
+import net.minecraft.world.entity.Display;
+import net.minecraft.world.entity.Entity;
 import org.polyfrost.compose.mc.McGlyphs;
 import org.polyfrost.compose.render.PolyColor;
 import org.polyfrost.oneconfig.api.config.v1.ConfigManager;
@@ -147,6 +152,7 @@ public final class RestaurantRusherClientGameTest implements FabricClientGameTes
       });
       context.waitTicks(10);
       checkOrdered(context);
+      checkHeldPlate(context, server);
       // The mood glyph is swapped as the order ages: still the same ordered seat.
       setMoodGlyph(server, A, 0xE004);
       context.waitTicks(3);
@@ -181,6 +187,7 @@ public final class RestaurantRusherClientGameTest implements FabricClientGameTes
           afterServe.customers().size() == 2, "served customer is gone: " + afterServe.customers());
 
       checkFirstPerson(context, server);
+      checkCarriedInFirstPerson(context, server);
       checkOverlap(context, server);
       checkUnderVanillaHud(context, server);
       checkHiddenUnderF1(context);
@@ -481,6 +488,117 @@ public final class RestaurantRusherClientGameTest implements FabricClientGameTes
     } catch (IOException e) {
       throw new UncheckedIOException(e);
     }
+  }
+
+  /**
+   * Seat A ordered fries. Carrying fries on a plate recolours A's arrow and list row, and can hide
+   * B and C; an unplated or wrong dish, or no plate, changes nothing. What you carry rides your
+   * chef, or your player in first person; a command can't mount a player, so the client mounts it
+   * here.
+   */
+  private static void checkHeldPlate(ClientGameTestContext context, TestServerContext server) {
+    int a = seat(snapshot(context), A).seatId();
+    PolyColor before = context.computeOnClient(mc -> RestaurantRusherConfig.matchColor);
+    context.runOnClient(mc -> {
+      RestaurantRusherConfig.matchColor = new PolyColor(MAGENTA);
+      RestaurantRusherConfig.hideNonMatching = true;
+    });
+    for (List<String> carried :
+        List.of(List.of("restaurant_fries"), List.of("plate"), List.of("plate", "onion_rings"))) {
+      carry(context, server, carried);
+      List<ArrowHud.Drawn> frame = frame(context);
+      expect(
+          frame.size() == 3 && frame.stream().noneMatch(d -> d.argb() == MAGENTA),
+          "carrying " + carried + " matches nobody: " + frame);
+    }
+
+    carry(context, server, List.of("plate", "restaurant_fries"));
+    List<ArrowHud.Drawn> only = frame(context);
+    context.takeScreenshot(RestaurantRusherClient.MOD_ID + "_21_plate_others_hidden");
+    expect(
+        only.size() == 1 && only.get(0).seatId() == a && only.get(0).argb() == MAGENTA,
+        "only the matching customer is left, in the match colour: " + only);
+
+    context.runOnClient(mc -> RestaurantRusherConfig.hideNonMatching = false);
+    List<ArrowHud.Drawn> all = frame(context);
+    context.takeScreenshot(RestaurantRusherClient.MOD_ID + "_21_plate_match");
+    expect(
+        all.size() == 3 && all.stream().allMatch(d -> (d.argb() == MAGENTA) == (d.seatId() == a)),
+        "everyone is back and only seat A is recoloured: " + all);
+
+    context.runOnClient(
+        mc -> RestaurantRusherConfig.matchColor = new PolyColor(0xFFFFFF55, true, 4));
+    int first = drawn(context, a).argb();
+    expect(drawn(context, a).argb() != first, "a chroma match colour keeps changing");
+    context.runOnClient(mc -> RestaurantRusherConfig.matchColor = new PolyColor(MAGENTA));
+
+    context.runOnClient(mc -> RestaurantRusherConfig.showArrows = false);
+    context.waitTicks(5);
+    Path list = context.takeScreenshot(RestaurantRusherClient.MOD_ID + "_21_plate_list");
+    expect(count(list, MAGENTA) > 0, "the customer list row takes the match colour");
+    context.runOnClient(mc -> {
+      RestaurantRusherConfig.showArrows = true;
+      RestaurantRusherConfig.highlightMatch = false;
+    });
+    expect(
+        frame(context).stream().noneMatch(d -> d.argb() == MAGENTA),
+        "nothing is recoloured with the highlight off");
+
+    context.runOnClient(mc -> RestaurantRusherConfig.highlightMatch = true);
+    carry(context, server, List.of());
+    expect(
+        frame(context).stream().noneMatch(d -> d.argb() == MAGENTA),
+        "back to normal once the plate is gone");
+    context.runOnClient(mc -> RestaurantRusherConfig.matchColor = before);
+  }
+
+  private static ArrowHud.Drawn drawn(ClientGameTestContext context, int seatId) {
+    return frame(context).stream().filter(d -> d.seatId() == seatId).findFirst().orElseThrow();
+  }
+
+  /** In first person there is no chef, so what you carry rides your player. */
+  private static void checkCarriedInFirstPerson(
+      ClientGameTestContext context, TestServerContext server) {
+    carry(context, server, List.of("plate", "hot_chocolate"));
+    expect(
+        context.computeOnClient(mc -> PlateReader.read(mc)).equals(List.of(Dish.HOT_CHOCOLATE)),
+        "the plate is read in first person");
+    carry(context, server, List.of());
+  }
+
+  private static void carry(
+      ClientGameTestContext context, TestServerContext server, List<String> models) {
+    run(server, "kill @e[tag=rr_carried]");
+    context.waitTicks(3);
+    for (String model : models) {
+      run(
+          server,
+          String.format(
+              Locale.ROOT,
+              "summon minecraft:item_display %s %d %s {Tags:[\"rr_carried\"],item:{id:"
+                  + "\"minecraft:paper\",count:1,components:{\"minecraft:item_model\":\"rr:%s\"}}}",
+              EYE_X,
+              FEET_Y,
+              EYE_Z,
+              model));
+    }
+    context.waitTicks(3);
+    context.runOnClient(mc -> {
+      for (Entity e : mc.level.entitiesForRendering()) {
+        if (e instanceof Display.ItemDisplay d) {
+          Identifier id = d.getItemStack().get(DataComponents.ITEM_MODEL);
+          if (id != null && models.contains(id.getPath())) {
+            Entity chef = ChefLocator.ownChef(mc);
+            d.startRiding(chef != null ? chef : mc.player, true, false);
+          }
+        }
+      }
+    });
+    context.waitTicks(2);
+    expect(
+        context.computeOnClient(
+            mc -> mc.getCameraEntity() == mc.player || ChefLocator.ownChef(mc) != null),
+        "the chef is still found while carrying " + models);
   }
 
   private static void checkOrdered(ClientGameTestContext context) {

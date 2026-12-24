@@ -42,12 +42,14 @@ class CustomerListHud : Hud(ID, "Restaurant Rush Customers", Hud.Category.INFO) 
     override fun update(): Boolean {
         val snap = RestaurantRusherClient.tracker().snapshot()
         val palette = RestaurantRusherConfig.urgencyColours()
+        val now = RestaurantRusherClient.now()
         val fresh = if (snap.active()) {
             Labels.rows(
                 snap,
-                RestaurantRusherClient.now(),
+                now,
                 RestaurantRusherConfig.showOrderSeconds,
                 palette,
+                RestaurantRusherConfig.highlight(RestaurantRusherClient.plateMatch(snap, now)),
             )
         } else {
             emptyList()

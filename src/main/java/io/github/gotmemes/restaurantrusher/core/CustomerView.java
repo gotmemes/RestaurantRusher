@@ -1,5 +1,6 @@
 package io.github.gotmemes.restaurantrusher.core;
 
+import java.util.Comparator;
 import java.util.List;
 
 /**
@@ -61,6 +62,16 @@ public record CustomerView(
               : Math.max(orderLeftFloor, orderLeftAtSnapshot - (now - snapshotTime));
       default -> Double.NaN;
     };
+  }
+
+  /** Least time left at {@code now} first; unknown times last. */
+  static Comparator<CustomerView> mostUrgentFirst(double now) {
+    return Comparator.comparingDouble(
+            (CustomerView c) -> {
+              double s = c.secondsLeft(now);
+              return Double.isNaN(s) ? Double.MAX_VALUE : s;
+            })
+        .thenComparingInt(CustomerView::seatId);
   }
 
   /** Colour class, or {@code null} for neutral (ordering, or nothing known yet). */

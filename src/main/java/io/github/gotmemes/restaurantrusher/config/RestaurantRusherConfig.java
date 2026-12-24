@@ -2,6 +2,8 @@ package io.github.gotmemes.restaurantrusher.config;
 
 import io.github.gotmemes.restaurantrusher.RestaurantRusherClient;
 import io.github.gotmemes.restaurantrusher.core.IndicatorKind;
+import io.github.gotmemes.restaurantrusher.core.Labels;
+import io.github.gotmemes.restaurantrusher.core.PlateMatch;
 import io.github.gotmemes.restaurantrusher.core.Urgency;
 import io.github.gotmemes.restaurantrusher.core.UrgencyColours;
 import io.github.gotmemes.restaurantrusher.util.AlertSounds;
@@ -34,6 +36,7 @@ public final class RestaurantRusherConfig extends Config {
   public static final String COLOURS = "Urgency Colours";
   public static final String FIRST_PERSON = "First Person";
   public static final String SOUND = "Urgency Sound";
+  public static final String HELD_PLATE = "Held Plate";
   public static final String CUSTOMER_ICONS = "Customer Icons";
 
   /**
@@ -148,7 +151,26 @@ public final class RestaurantRusherConfig extends Config {
               + " they are: Label Size at 12 blocks, up to 1.5x close up, down to 0.6x far away.")
   public static boolean scaleLabelsByDistance = true;
 
-  // --- Customer Icons: what the game itself draws over customers. Independent of the arrows.
+  @Switch(
+      title = "Highlight Matching Order",
+      category = GENERAL,
+      subcategory = HELD_PLATE,
+      description =
+          "Recolours the customer whose whole order you are holding, in the arrows, labels and"
+              + " customer list. If several match, the one with the least time left.")
+  public static boolean highlightMatch = true;
+
+  @Color(title = "Match Colour", category = GENERAL, subcategory = HELD_PLATE)
+  public static PolyColor matchColor = new PolyColor(0xFFFFFF55, true, 4f);
+
+  @Switch(
+      title = "Hide Other Customers",
+      category = GENERAL,
+      subcategory = HELD_PLATE,
+      description =
+          "While you hold a customer's whole order, hides the arrows and labels of everyone it"
+              + " doesn't match. The customer list still shows them.")
+  public static boolean hideNonMatching = false;
 
   @Switch(
       title = "Hide Exclamation Marks",
@@ -421,7 +443,8 @@ public final class RestaurantRusherConfig extends Config {
           "labelPadTop",
           "labelPadBottom",
           "ringRadius",
-          "scaleLabelsByDistance"
+          "scaleLabelsByDistance",
+          "hideNonMatching"
         }) {
       addDependency(option, "showArrows");
     }
@@ -439,6 +462,7 @@ public final class RestaurantRusherConfig extends Config {
         }) {
       addDependency(option, "playUrgencySound");
     }
+    addDependency("matchColor", "highlightMatch");
     hideIf("customSoundId", () -> urgencySound != AlertSound.CUSTOM);
     for (String option :
         new String[] {
@@ -503,6 +527,13 @@ public final class RestaurantRusherConfig extends Config {
       description = "Plays the sound as it would sound in a round.")
   public static void testUrgencySound() {
     AlertSounds.play(true);
+  }
+
+  /** The colour for the customer to serve first, if the player wants one. */
+  public static Labels.Highlight highlight(PlateMatch match) {
+    return highlightMatch
+        ? new Labels.Highlight(match.urgentSeatId(), matchColor.getArgb())
+        : Labels.Highlight.NONE;
   }
 
   /** Whether the player hid the game's own display of this kind. */
