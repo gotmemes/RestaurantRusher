@@ -10,7 +10,6 @@ import io.github.gotmemes.restaurantrusher.core.Labels
 import io.github.gotmemes.restaurantrusher.core.UrgencyColours
 import net.minecraft.client.Minecraft
 import org.polyfrost.compose.render.PolyColor
-import org.polyfrost.oneconfig.api.config.v1.annotations.Switch
 import org.polyfrost.oneconfig.api.hud.v1.Hud
 import org.polyfrost.oneconfig.api.hud.v1.HudCellText
 import org.polyfrost.oneconfig.api.hud.v1.TextRun
@@ -21,21 +20,12 @@ import org.polyfrost.oneconfig.api.ui.v1.ExperimentalOneConfigUiApi
  * `#7  burger+lettuce, fries  41s` or `new  waiting to order  23s`, in the urgency colours from
  * the mod's colour pickers.
  * Rows come from [Labels.rows] (pure Java, shared with the arrows). OneConfig lays out the text,
- * so every text option in its HUD editor applies, fonts the player added included.
+ * so the text options in its HUD editor apply, fonts the player added included. The exception is the
+ * shadow colour, which the Minecraft font takes from the game ([VanillaTextBox]).
  */
 class CustomerListHud : Hud(ID, "Restaurant Rush Customers", Hud.Category.INFO) {
 
     private var rows by mutableStateOf<List<Labels.Row>>(emptyList())
-
-    @Switch(
-        title = "Override Shadow Colour",
-        description = "For the Minecraft font's shadow. Off: Minecraft's own shadow colours, with " +
-            "any changes other mods make to them. On: this HUD's shadow colour.",
-    )
-    var overrideShadowColour = false
-
-    /** [overrideShadowColour] as Compose state, so [Content] follows it. */
-    private var shadowOverridden by mutableStateOf(false)
 
     /** The colour pickers' values, so the HUD editor's preview rows follow them too. */
     private var colours by mutableStateOf(UrgencyColours.DEFAULT)
@@ -66,7 +56,6 @@ class CustomerListHud : Hud(ID, "Restaurant Rush Customers", Hud.Category.INFO) 
         }
         rows = fresh
         colours = palette
-        shadowOverridden = overrideShadowColour
         return true
     }
 
@@ -95,7 +84,7 @@ class CustomerListHud : Hud(ID, "Restaurant Rush Customers", Hud.Category.INFO) 
                 listOf(TextRun(row.time, colour)),
             )
         }
-        VanillaTextBox(if (shadowOverridden) shadowPolyColor.argb else null) {
+        VanillaTextBox {
             HudCellText(lines, alignColumns = true)
         }
     }
