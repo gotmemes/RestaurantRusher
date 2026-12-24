@@ -9,16 +9,18 @@ that provides a helper HUD in tracking orders and customers.
 - In first person (Mineplex's "First Person" preference), the arrows sit on a ring around your
   crosshair instead: top means ahead, bottom means behind you, and the sides mean turn that way.
   They follow the way you face, so they stay right while you look down at a station.
-- You can keep arrows only for customers at yellow or red, only red, or none at all. The labels
-  over the customers you can see stay either way.
+- You can pick who gets an arrow, in any combination: customers at green, yellow or red,
+  customers the plate you hold matches, and customers waiting to order. The labels over the
+  customers you can see stay either way.
 - Customers on screen get the same label over their seat. In first person, nearer customers' labels
   are bigger.
 - A movable HUD lists all of them.
 - Green, yellow and red follow the order card's colours. You can pick your own colours for all
   three in the settings, and for the `...` shown while an order is being taken.
 - While you hold a customer's whole order, that customer's arrow, label and list row change colour.
-  If several customers ordered the same, it is the one with the least time left. You can also hide
-  the arrows and labels of everyone else until you serve it.
+  If several customers ordered the same, it is the one with the least time left. You can also pick
+  which of the other customers keep their arrow and label until you serve it: green, yellow, red or
+  waiting to order.
 - You can hide what the game itself shows over customers: the exclamation mark, the bubble
   with their order, the satisfaction face, the order number and the added seconds (`+17s`). Each has
   its own switch.

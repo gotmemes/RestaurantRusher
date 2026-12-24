@@ -4,7 +4,6 @@ import com.mojang.blaze3d.platform.InputConstants;
 import io.github.gotmemes.restaurantrusher.RestaurantRusherClient;
 import io.github.gotmemes.restaurantrusher.config.AlertSound;
 import io.github.gotmemes.restaurantrusher.config.ArrowStyle;
-import io.github.gotmemes.restaurantrusher.config.OffScreenArrows;
 import io.github.gotmemes.restaurantrusher.config.RestaurantRusherConfig;
 import io.github.gotmemes.restaurantrusher.config.TextEffect;
 import io.github.gotmemes.restaurantrusher.core.CustomerView;
@@ -135,7 +134,7 @@ public final class RestaurantRusherClientGameTest implements FabricClientGameTes
       context.waitTicks(10);
       checkWaiting(context);
       checkColours(context);
-      checkOffScreenLevels(context);
+      checkOffScreenArrows(context);
 
       // A's order is taken and placed: alert off, mood and order tag #1 on, card #1 on the bar.
       setScale(server, A, "alert", 0);
@@ -250,28 +249,31 @@ public final class RestaurantRusherClientGameTest implements FabricClientGameTes
   }
 
   /**
-   * "Off-Screen Arrows" by urgency in third person: the fresh countdowns are all green, so "Red
-   * Only" and "Never" drop A's and C's edge arrows and keep B's seat label, and "Yellow And Red"
-   * does too.
+   * "Show Off-Screen Arrows For" by urgency in third person: the fresh countdowns are all green, so
+   * without Green, A's and C's edge arrows go and B's seat label stays.
    */
-  private static void checkOffScreenLevels(ClientGameTestContext context) {
+  private static void checkOffScreenArrows(ClientGameTestContext context) {
     int b = seat(snapshot(context), B).seatId();
-    for (OffScreenArrows level :
-        new OffScreenArrows[] {
-          OffScreenArrows.YELLOW_AND_RED, OffScreenArrows.RED_ONLY, OffScreenArrows.NEVER
-        }) {
-      context.runOnClient(mc -> RestaurantRusherConfig.offScreenArrows = level);
-      List<ArrowHud.Drawn> frame = frame(context);
-      if (level == OffScreenArrows.NEVER) {
-        context.takeScreenshot(RestaurantRusherClient.MOD_ID + "_07b_no_edge_arrows");
-      }
-      expect(
-          frame.size() == 1 && frame.get(0).seatId() == b && frame.get(0).onScreen(),
-          level + " keeps only seat B's label while everyone is green: " + frame);
-    }
-    context.runOnClient(mc -> RestaurantRusherConfig.offScreenArrows = OffScreenArrows.ALWAYS);
-    List<ArrowHud.Drawn> all = frame(context);
-    expect(all.size() == 3, "ALWAYS draws all three again: " + all);
+    pickArrows(context, false, true, true, false, false);
+    List<ArrowHud.Drawn> notGreen = frame(context);
+    expect(
+        notGreen.size() == 1 && notGreen.get(0).seatId() == b && notGreen.get(0).onScreen(),
+        "Yellow and Red keep only seat B's label while everyone is green: " + notGreen);
+    pickArrows(context, false, false, false, false, false);
+    List<ArrowHud.Drawn> none = frame(context);
+    context.takeScreenshot(RestaurantRusherClient.MOD_ID + "_07b_no_edge_arrows");
+    expect(
+        none.size() == 1 && none.get(0).seatId() == b && none.get(0).onScreen(),
+        "nothing picked keeps only seat B's label: " + none);
+    pickArrows(context, true, false, false, false, false);
+    List<ArrowHud.Drawn> green = frame(context);
+    expect(green.size() == 3, "Green alone draws all three: " + green);
+    pickArrows(context, true, true, true, true, true);
+  }
+
+  /** {@code picked}: green, yellow, red, matching orders, new customers. */
+  private static void pickArrows(ClientGameTestContext context, boolean... picked) {
+    context.runOnClient(mc -> RestaurantRusherConfig.arrowsFor = picked);
   }
 
   /**
@@ -307,8 +309,8 @@ public final class RestaurantRusherClientGameTest implements FabricClientGameTes
    * and C's on the right, also looking straight up. Looking almost straight down, B (5.7 blocks
    * away, 8.6 below) comes into view and gets its seat label; C stays on the right. B's label,
    * about 10 blocks from the eye, is drawn larger than Label Size, and at exactly Label Size with
-   * "Scale Labels By Distance" off; C's ring label is never scaled. With "Off-Screen Arrows" on
-   * "Never", only B's seat label is left there.
+   * "Scale Labels By Distance" off; C's ring label is never scaled. With nothing picked in "Show
+   * Off-Screen Arrows For", only B's seat label is left there.
    */
   private static void checkFirstPerson(ClientGameTestContext context, TestServerContext server) {
     run(server, "execute as @a run spectate");
@@ -373,10 +375,10 @@ public final class RestaurantRusherClientGameTest implements FabricClientGameTes
         unscaled.size() == 2 && unscaled.stream().allMatch(d -> d.scale() == size),
         "without distance scaling every label is Label Size " + size + ": " + unscaled);
 
-    context.runOnClient(mc -> RestaurantRusherConfig.offScreenArrows = OffScreenArrows.NEVER);
+    pickArrows(context, false, false, false, false, false);
     List<ArrowHud.Drawn> seatOnly = frame(context);
     context.takeScreenshot(RestaurantRusherClient.MOD_ID + "_09_first_person_no_ring");
-    context.runOnClient(mc -> RestaurantRusherConfig.offScreenArrows = OffScreenArrows.ALWAYS);
+    pickArrows(context, true, true, true, true, true);
     expect(
         seatOnly.size() == 1 && seatOnly.get(0).seatId() == b && seatOnly.get(0).onScreen(),
         "without ring arrows only seat B's seat label is drawn: " + seatOnly);
@@ -501,7 +503,7 @@ public final class RestaurantRusherClientGameTest implements FabricClientGameTes
     PolyColor before = context.computeOnClient(mc -> RestaurantRusherConfig.matchColor);
     context.runOnClient(mc -> {
       RestaurantRusherConfig.matchColor = new PolyColor(MAGENTA);
-      RestaurantRusherConfig.hideNonMatching = true;
+      RestaurantRusherConfig.othersShown = new boolean[4];
     });
     for (List<String> carried :
         List.of(List.of("restaurant_fries"), List.of("plate"), List.of("plate", "onion_rings"))) {
@@ -519,12 +521,15 @@ public final class RestaurantRusherClientGameTest implements FabricClientGameTes
         only.size() == 1 && only.get(0).seatId() == a && only.get(0).argb() == MAGENTA,
         "only the matching customer is left, in the match colour: " + only);
 
-    context.runOnClient(mc -> RestaurantRusherConfig.hideNonMatching = false);
+    context.runOnClient(
+        mc -> RestaurantRusherConfig.othersShown = new boolean[] {true, true, true, true});
     List<ArrowHud.Drawn> all = frame(context);
     context.takeScreenshot(RestaurantRusherClient.MOD_ID + "_21_plate_match");
     expect(
         all.size() == 3 && all.stream().allMatch(d -> (d.argb() == MAGENTA) == (d.seatId() == a)),
         "everyone is back and only seat A is recoloured: " + all);
+
+    checkPlateFilters(context, server);
 
     context.runOnClient(
         mc -> RestaurantRusherConfig.matchColor = new PolyColor(0xFFFFFF55, true, 4));
@@ -550,6 +555,68 @@ public final class RestaurantRusherClientGameTest implements FabricClientGameTes
         frame(context).stream().noneMatch(d -> d.argb() == MAGENTA),
         "back to normal once the plate is gone");
     context.runOnClient(mc -> RestaurantRusherConfig.matchColor = before);
+  }
+
+  /**
+   * While A's order is on the plate: "Matching Orders" alone keeps A's edge arrow, "New Customers"
+   * alone C's, and "Show Alongside Matching Order" hides B and C unless New Customers is picked.
+   * Ends with the plate held again.
+   */
+  private static void checkPlateFilters(ClientGameTestContext context, TestServerContext server) {
+    int a = seat(snapshot(context), A).seatId();
+    int b = seat(snapshot(context), B).seatId();
+    pickArrows(context, false, false, false, true, false);
+    List<ArrowHud.Drawn> matching = frame(context);
+    expect(
+        matching.size() == 2
+            && matching.stream().allMatch(d -> d.seatId() == (d.onScreen() ? b : a)),
+        "only the matching customer keeps an edge arrow, and B its seat label: " + matching);
+
+    pickArrows(context, false, false, false, false, true);
+    List<ArrowHud.Drawn> onlyNew = frame(context);
+    expect(
+        onlyNew.size() == 2 && onlyNew.stream().noneMatch(d -> d.seatId() == a),
+        "only new customers are drawn with New Customers alone: " + onlyNew);
+
+    pickArrows(context, true, true, true, true, true);
+    context.runOnClient(mc -> RestaurantRusherConfig.othersShown = new boolean[4]);
+    List<ArrowHud.Drawn> hidden = frame(context);
+    expect(
+        hidden.size() == 1 && hidden.get(0).seatId() == a,
+        "no others shown hides new customers too: " + hidden);
+    context.runOnClient(
+        mc -> RestaurantRusherConfig.othersShown = new boolean[] {false, false, false, true});
+    List<ArrowHud.Drawn> kept = frame(context);
+    expect(kept.size() == 3, "New Customers in Show Alongside Matching Order keeps them: " + kept);
+    pickArrows(context, false, false, false, true, false);
+    List<ArrowHud.Drawn> bothFilters = frame(context);
+    expect(
+        bothFilters.size() == 2
+            && bothFilters.stream().allMatch(d -> d.seatId() == (d.onScreen() ? b : a)),
+        "a shown customer off screen still needs Show Off-Screen Arrows For: " + bothFilters);
+    pickArrows(context, true, true, true, true, true);
+    context.runOnClient(
+        mc -> RestaurantRusherConfig.othersShown = new boolean[] {false, true, true, false});
+    List<ArrowHud.Drawn> notGreen = frame(context);
+    expect(
+        notGreen.size() == 1 && notGreen.get(0).seatId() == a,
+        "Yellow and Red hide the others while they are green: " + notGreen);
+    context.runOnClient(
+        mc -> RestaurantRusherConfig.othersShown = new boolean[] {true, false, false, false});
+    List<ArrowHud.Drawn> green = frame(context);
+    expect(green.size() == 3, "Green keeps the others while they are green: " + green);
+    context.runOnClient(mc -> {
+      RestaurantRusherConfig.othersShown = new boolean[] {true, true, true, true};
+    });
+
+    pickArrows(context, false, false, false, true, false);
+    carry(context, server, List.of());
+    List<ArrowHud.Drawn> unmatched = frame(context);
+    expect(
+        unmatched.size() == 1 && unmatched.get(0).seatId() == b,
+        "no edge arrows without a match: " + unmatched);
+    pickArrows(context, true, true, true, true, true);
+    carry(context, server, List.of("plate", "restaurant_fries"));
   }
 
   private static ArrowHud.Drawn drawn(ClientGameTestContext context, int seatId) {
@@ -1061,6 +1128,16 @@ public final class RestaurantRusherClientGameTest implements FabricClientGameTes
         context.computeOnClient(
             mc -> mc.gui.screen() == null ? "no screen" : mc.gui.screen().getClass().getName());
     context.takeScreenshot(RestaurantRusherClient.MOD_ID + "_06_config");
+    context
+        .getInput()
+        .setCursorPos(
+            context.computeOnClient(mc -> mc.getWindow().getScreenWidth() * 0.6),
+            context.computeOnClient(mc -> mc.getWindow().getScreenHeight() * 0.6));
+    for (int i = 0; i < 3; i++) {
+      context.getInput().scroll(-3);
+      context.waitTicks(12);
+    }
+    context.takeScreenshot(RestaurantRusherClient.MOD_ID + "_06b_config_held_plate");
     expect(
         screen.startsWith("org.polyfrost."),
         "/" + RestaurantRusherClient.MOD_ID + " config opens OneConfig: " + screen);
