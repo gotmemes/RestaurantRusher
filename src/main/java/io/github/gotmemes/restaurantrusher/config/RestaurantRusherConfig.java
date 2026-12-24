@@ -209,6 +209,13 @@ public final class RestaurantRusherConfig extends Config {
       description = "15% of the time left or less (the card's red).")
   public static PolyColor redColor = new PolyColor(0xFF000000 | Urgency.RED.cardRgb);
 
+  @Color(
+      title = "Ordering",
+      category = GENERAL,
+      subcategory = COLOURS,
+      description = "The ... shown while a customer's order is being taken.")
+  public static PolyColor orderingColor = new PolyColor(UrgencyColours.DEFAULT.ordering());
+
   // --- Urgency Sound: once when a customer turns red (UrgencyAlarm). Independent of the arrows.
 
   @Switch(
@@ -511,7 +518,8 @@ public final class RestaurantRusherConfig extends Config {
 
   /** The colour pickers' current values (ARGB). */
   public static UrgencyColours urgencyColours() {
-    return new UrgencyColours(greenColor.getArgb(), yellowColor.getArgb(), redColor.getArgb());
+    return new UrgencyColours(
+        greenColor.getArgb(), yellowColor.getArgb(), redColor.getArgb(), orderingColor.getArgb());
   }
 
   /**
