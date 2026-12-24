@@ -63,30 +63,17 @@ public final class RestaurantRusherConfig extends Config {
 
   /** Flags for {@link ArrowFilter}, in its order. */
   @MultiSelectDropdown(
-      title = "Off-Screen Arrows For",
-      options = {"Green", "Yellow", "Red", "Matching Orders"},
+      title = "Show Off-Screen Arrows For",
+      options = {"Green", "Yellow", "Red", "Matching Orders", "New Customers"},
       category = GENERAL,
       subcategory = "Arrows",
       description =
-          "Which customers you can't see get an arrow: at the screen edge, or on the ring around"
-              + " the crosshair in first person. Pick any combination, or none. Customers with no"
-              + " time to show (...) need Green, Yellow and Red. Matching Orders: whoever ordered"
-              + " exactly what is on the plate you hold, at any colour. The labels over the seats"
-              + " you can see stay.")
-  public static boolean[] arrowsFor = {true, true, true, true};
+          "Which customers you can't see get an arrow. Matching Orders and New Customers count at"
+              + " any colour. Customers showing ... need Green, Yellow and Red.")
+  public static boolean[] arrowsFor = {true, true, true, true, true};
 
   /** Only read from files saved before {@link #arrowsFor} replaced it, then moved there. */
   @Include public static OffScreenArrows offScreenArrows;
-
-  @Switch(
-      title = "Always Show New Customers",
-      category = GENERAL,
-      subcategory = "Arrows",
-      description =
-          "Customers waiting to order keep their label, arrow and exclamation mark, whatever"
-              + " Off-Screen Arrows For, Hide Other Customers and Hide Exclamation Marks would"
-              + " hide.")
-  public static boolean alwaysShowNew = false;
 
   @Switch(
       title = "Show Seconds Left On Orders",
@@ -146,7 +133,7 @@ public final class RestaurantRusherConfig extends Config {
 
   // --- First Person: Mineplex's first-person preference puts the camera on your own player, so
   // the arrows point from the crosshair on a ring instead of from your chef to the screen edge
-  // ("Off-Screen Arrows For" picks which customers get one).
+  // ("Show Off-Screen Arrows For" picks which customers get one).
 
   @Slider(
       title = "Ring Radius (px)",
@@ -181,14 +168,17 @@ public final class RestaurantRusherConfig extends Config {
   @Color(title = "Match Colour", category = GENERAL, subcategory = HELD_PLATE)
   public static PolyColor matchColor = new PolyColor(0xFFFFFF55, true, 4f);
 
-  @Switch(
-      title = "Hide Other Customers",
+  /** Flags for {@link ArrowFilter#ofOthers}, in its order. */
+  @MultiSelectDropdown(
+      title = "Show Alongside Matching Order",
+      options = {"Green", "Yellow", "Red", "New Customers"},
       category = GENERAL,
       subcategory = HELD_PLATE,
       description =
-          "While you hold a customer's whole order, hides the arrows and labels of everyone it"
-              + " doesn't match. The customer list still shows them.")
-  public static boolean hideNonMatching = false;
+          "Which others keep their arrow and label while you hold a customer's whole order. New"
+              + " Customers count at any colour. Customers showing ... need Green, Yellow and Red."
+              + " The customer list still shows everyone.")
+  public static boolean[] othersShown = {true, true, true, true};
 
   @Switch(
       title = "Hide Exclamation Marks",
@@ -462,13 +452,13 @@ public final class RestaurantRusherConfig extends Config {
           "labelPadBottom",
           "ringRadius",
           "scaleLabelsByDistance",
-          "hideNonMatching"
+          "othersShown"
         }) {
       addDependency(option, "showArrows");
     }
     for (String option :
         new String[] {"arrowScale", "arrowStyle", "arrowSmoothing", "ringRadius"}) {
-      hideIf(option, () -> !alwaysShowNew && !ArrowFilter.of(arrowsFor).any());
+      hideIf(option, () -> !ArrowFilter.of(arrowsFor).any());
     }
     for (String option :
         new String[] {
@@ -561,7 +551,7 @@ public final class RestaurantRusherConfig extends Config {
   /** Whether the player hid the game's own display of this kind. */
   public static boolean hidesIndicator(IndicatorKind kind) {
     return switch (kind) {
-      case ALERT -> hideAlerts && !alwaysShowNew;
+      case ALERT -> hideAlerts;
       case SPEECH -> hideBubbles;
       case MOOD_HAPPY, MOOD_NEUTRAL, MOOD_ANGRY -> hideMoods;
       case ORDER_TAG -> hideOrderNumbers;

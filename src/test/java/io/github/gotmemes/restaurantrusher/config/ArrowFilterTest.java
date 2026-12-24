@@ -14,7 +14,7 @@ class ArrowFilterTest {
   private static String shown(boolean[] picked, boolean matches) {
     StringBuilder sb = new StringBuilder();
     for (Urgency u : new Urgency[] {null, Urgency.GREEN, Urgency.YELLOW, Urgency.RED}) {
-      sb.append(ArrowFilter.of(picked).shows(u, matches) ? 'x' : '.');
+      sb.append(ArrowFilter.of(picked).shows(u, matches, false) ? 'x' : '.');
     }
     return sb.toString();
   }
@@ -26,6 +26,24 @@ class ArrowFilterTest {
     assertEquals("...x", shown(new boolean[] {false, false, true, false}, true));
     assertEquals("xxxx", shown(new boolean[] {false, false, false, true}, true));
     assertEquals("....", shown(new boolean[] {false, false, false, true}, false));
+  }
+
+  @Test
+  void newCustomersAreShownAtAnyColour() {
+    ArrowFilter onlyNew = ArrowFilter.of(new boolean[] {false, false, false, false, true});
+    assertTrue(onlyNew.any());
+    assertTrue(onlyNew.shows(Urgency.GREEN, false, true));
+    assertFalse(onlyNew.shows(Urgency.GREEN, true, false));
+    assertFalse(
+        ArrowFilter.of(new boolean[] {false, false, true}).shows(Urgency.GREEN, false, true));
+  }
+
+  @Test
+  void othersHaveNoMatchingChoice() {
+    ArrowFilter onlyNew = ArrowFilter.ofOthers(new boolean[] {false, false, false, true});
+    assertTrue(onlyNew.shows(Urgency.GREEN, false, true));
+    assertFalse(onlyNew.shows(Urgency.GREEN, true, false));
+    assertTrue(ArrowFilter.ofOthers(new boolean[] {true, true, true}).shows(null, false, false));
   }
 
   @Test

@@ -39,10 +39,10 @@ import org.polyfrost.compose.render.RenderContext;
  * ring around the crosshair instead, each pointing the way to turn ({@link Bearing}: top = ahead,
  * bottom = behind you), with the label outside it; seat labels can shrink with distance.
  *
- * <p>"Off-Screen Arrows For" ({@link ArrowFilter}) picks which off-screen customers get an arrow
- * and its label, by urgency or by the plate you hold, in both modes; the labels over seats on
- * screen stay. "Hide Other Customers" drops both for everyone the plate you hold doesn't match
- * ({@link PlateMatch}).
+ * <p>"Show Off-Screen Arrows For" ({@link ArrowFilter}) picks which off-screen customers get an
+ * arrow and its label, by urgency, by the plate you hold or because they are waiting to order, in
+ * both modes; the labels over seats on screen stay. "Show Alongside Matching Order" picks the same
+ * way who keeps both when the plate you hold matches someone else ({@link PlateMatch}).
  *
  * <p>Markers are drawn farthest first, so where labels overlap the nearest customer's is on top.
  *
@@ -271,6 +271,7 @@ public final class ArrowHud implements HudElement {
 
     boolean scaleByDistance = ring && RestaurantRusherConfig.scaleLabelsByDistance;
     ArrowFilter offScreen = ArrowFilter.of(RestaurantRusherConfig.arrowsFor);
+    ArrowFilter others = ArrowFilter.ofOthers(RestaurantRusherConfig.othersShown);
     Vec3 eye = camera.position();
     placed.sort(
         Comparator.comparingDouble(
@@ -280,15 +281,15 @@ public final class ArrowHud implements HudElement {
     List<Drawn> drawn = new ArrayList<>(placed.size());
     for (ArrowLayout.Placed p : placed) {
       CustomerView c = customers.get(p.index());
-      boolean keepNew = RestaurantRusherConfig.alwaysShowNew && c.phase() == Phase.WAITING;
+      boolean isNew = c.phase() == Phase.WAITING;
       // Filtered after layout, so a hidden arrow keeps its place: one that turns red shows up
       // where it would have been, and the others don't move to make room.
       if (p.onScreen()
           ? !RestaurantRusherConfig.showOnScreenLabels
-          : !keepNew && !offScreen.shows(c.urgency(now), match.seatIds().contains(c.seatId()))) {
+          : !offScreen.shows(c.urgency(now), match.seatIds().contains(c.seatId()), isNew)) {
         continue;
       }
-      if (RestaurantRusherConfig.hideNonMatching && match.excludes(c) && !keepNew) {
+      if (match.excludes(c) && !others.shows(c.urgency(now), false, isNew)) {
         continue;
       }
       String text = texts.get(p.index());
