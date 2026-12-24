@@ -636,6 +636,9 @@ class CustomerTrackerTest {
     tick(2);
     assertFalse(tracker.snapshot().active());
     assertTrue(tracker.snapshot().customers().isEmpty());
+    assertTrue(tracker.inRestaurantRush(), "customers are still seated after the round");
+    tracker.leaveWorld();
+    assertFalse(tracker.inRestaurantRush());
   }
 
   @Test

@@ -36,6 +36,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Consumer;
 import javax.imageio.ImageIO;
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
@@ -186,6 +187,7 @@ public final class RestaurantRusherClientGameTest implements FabricClientGameTes
       checkCommandToggle(context);
       checkMasterToggle(context);
       checkSilentWhileOff(context, server);
+      checkHiddenIcons(context, server);
       checkConfigCommand(context);
       checkAlertSounds(context);
     }
@@ -797,6 +799,128 @@ public final class RestaurantRusherClientGameTest implements FabricClientGameTes
       RestaurantRusherConfig.playUrgencySound = false;
       RestaurantRusherConfig.modEnabled = true;
     });
+  }
+
+  /**
+   * Each "Customer Icons" switch takes its own indicator off the screen, and only while the mod is
+   * on, and the tracker still sees what is hidden. A dish goes with the bubble it is in; the same
+   * glyph elsewhere stays. F1 keeps the mod's own labels out of the pixel counts.
+   */
+  private static void checkHiddenIcons(ClientGameTestContext context, TestServerContext server) {
+    run(server, "kill @e[tag=" + D.tag + "]");
+    run(server, String.format(Locale.ROOT, "tp @a %s 92 %s 0 0", EYE_X, EYE_Z));
+    context.runOnClient(mc -> mc.gui.hud.toggle());
+    Consumer<Boolean> alerts = on -> RestaurantRusherConfig.hideAlerts = on;
+    Consumer<Boolean> moods = on -> RestaurantRusherConfig.hideMoods = on;
+    Consumer<Boolean> numbers = on -> RestaurantRusherConfig.hideOrderNumbers = on;
+    Consumer<Boolean> seconds = on -> RestaurantRusherConfig.hideAddedSeconds = on;
+    Consumer<Boolean> bubbles = on -> RestaurantRusherConfig.hideBubbles = on;
+    List<Consumer<Boolean>> all = List.of(alerts, bubbles, moods, numbers, seconds);
+
+    // The missing model Minecraft draws for rr:alert is magenta too.
+    checkHiddenIcon(
+        context,
+        server,
+        "alert_item",
+        "item_display",
+        "item:{id:\"minecraft:paper\",count:1,components:{\"minecraft:item_model\":\"rr:alert\"}}",
+        0.55f,
+        alerts,
+        all);
+    checkHiddenText(context, server, "alert", "\uE000", 0.55f, alerts, all);
+    checkHiddenText(context, server, "happy", "\uE003", 0.26f, moods, all);
+    checkHiddenText(context, server, "neutral", "\uE004", 0.26f, moods, all);
+    checkHiddenText(context, server, "angry", "\uE005", 0.26f, moods, all);
+    checkHiddenText(context, server, "number", "\uE02C\uE02F", 1.7f, numbers, all);
+    checkHiddenText(context, server, "seconds", "+17s", 1.2f, seconds, all);
+    checkHiddenText(context, server, "bubble", "\uE001", 0.75f, bubbles, all);
+    checkHiddenText(context, server, "lone_dish", "\uE049", 0.5f, null, all);
+    // The bubble itself is scaled to 0, so only the dish is counted.
+    run(
+        server,
+        String.format(
+            Locale.ROOT,
+            "summon minecraft:text_display %s 93.5 3.5 {Tags:[\"rr_bubble\"],text:\"\uE001\",%s}",
+            EYE_X,
+            transformation(0)));
+    checkHiddenText(context, server, "dish", "\uE049", 0.5f, bubbles, all);
+    checkHiddenText(context, server, "two_dishes", "\uE049 \uE10F", 0.5f, bubbles, all);
+    checkHiddenText(context, server, "burn_warning", "\u26A0", 0.5f, null, all);
+    run(server, "kill @e[tag=rr_bubble]");
+
+    context.runOnClient(mc -> mc.gui.hud.toggle());
+    context.waitTicks(3);
+  }
+
+  private static void checkHiddenText(
+      ClientGameTestContext context,
+      TestServerContext server,
+      String name,
+      String text,
+      float scale,
+      Consumer<Boolean> own,
+      List<Consumer<Boolean>> all) {
+    String data = "text:\"" + text + "\",background:" + MAGENTA;
+    checkHiddenIcon(context, server, name, "text_display", data, scale, own, all);
+  }
+
+  /** {@code own} is the switch that hides this indicator, or {@code null} if none does. */
+  private static void checkHiddenIcon(
+      ClientGameTestContext context,
+      TestServerContext server,
+      String name,
+      String entity,
+      String data,
+      float scale,
+      Consumer<Boolean> own,
+      List<Consumer<Boolean>> all) {
+    // Keeps the round recognised while the indicator under test can't show it by itself.
+    server.runOnServer(srv ->
+        srv.getPlayerList()
+            .broadcastSystemMessage(
+                Component.literal("Take orders, cook food, and serve customers"), false));
+    run(
+        server,
+        String.format(
+            Locale.ROOT,
+            "summon minecraft:%s %s 93.5 3.5 {Tags:[\"rr_icon\"],billboard:\"center\","
+                + "brightness:{sky:15,block:15},%s,%s}",
+            entity,
+            EYE_X,
+            data,
+            transformation(scale)));
+    context.waitTicks(10);
+    expect(iconPixels(context, name + "_shown") > 0, name + " shows by default");
+
+    context.runOnClient(mc -> all.forEach(s -> s.accept(s != own)));
+    context.waitTicks(3);
+    expect(iconPixels(context, name + "_others") > 0, "the other switches leave " + name);
+
+    if (own != null) {
+      context.runOnClient(mc -> all.forEach(s -> s.accept(s == own)));
+      context.waitTicks(3);
+      expect(iconPixels(context, name + "_hidden") == 0, "its own switch hides " + name);
+      expect(
+          !context.computeOnClient(mc -> IndicatorScanner.scan(mc.level)).isEmpty(),
+          "the tracker still sees the hidden " + name);
+      context.runOnClient(mc -> RestaurantRusherConfig.modEnabled = false);
+      context.waitTicks(3);
+      expect(iconPixels(context, name + "_mod_off") > 0, name + " shows with the mod off");
+      context.runOnClient(mc -> RestaurantRusherConfig.modEnabled = true);
+    }
+    context.runOnClient(mc -> all.forEach(s -> s.accept(false)));
+    run(server, "kill @e[tag=rr_icon]");
+    context.waitTicks(3);
+  }
+
+  private static long iconPixels(ClientGameTestContext context, String name) {
+    BufferedImage image =
+        read(context.takeScreenshot(RestaurantRusherClient.MOD_ID + "_20_icon_" + name));
+    int[] pixels =
+        image.getRGB(0, 0, image.getWidth(), image.getHeight(), null, 0, image.getWidth());
+    return Arrays.stream(pixels)
+        .filter(p -> (p >> 16 & 0xFF) > 180 && (p >> 8 & 0xFF) < 60 && (p & 0xFF) > 180)
+        .count();
   }
 
   private static void setMood(

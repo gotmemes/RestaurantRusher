@@ -174,6 +174,14 @@ public final class CustomerTracker {
     barWasPresent = false;
   }
 
+  /**
+   * A round is running, or has ended and its world is still loaded: customers stay seated for a
+   * while after the round.
+   */
+  public boolean inRestaurantRush() {
+    return snapshot.active() || roundOver;
+  }
+
   /** A chat line (plain text), in arrival order, between or during ticks. */
   public void onChat(String plain, double now) {
     if (plain == null) {

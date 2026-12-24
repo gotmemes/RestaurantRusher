@@ -29,42 +29,31 @@ public final class IndicatorScanner {
     List<Indicator> out = new ArrayList<>();
     EntityDataAccessor<Vector3fc> scaleId = DisplayAccessor.restaurantrusher$scaleId();
     for (Entity e : level.entitiesForRendering()) {
-      if (e instanceof Display.ItemDisplay d) {
-        Identifier model = d.getItemStack().get(DataComponents.ITEM_MODEL);
-        if (model == null) {
-          continue;
-        }
-        IndicatorKind kind = IndicatorKind.fromModel(model.getNamespace(), model.getPath());
-        if (kind != null) {
-          float scale = scale(d, scaleId);
-          out.add(
-              new Indicator(
-                  d.getId(), kind, d.getX(), d.getY(), d.getZ(), shown(scale), -1, false, scale));
-        }
-      } else if (e instanceof Display.TextDisplay t) {
-        String text = t.getText().getString();
-        IndicatorKind kind = IndicatorKind.fromText(text);
-        if (kind != null) {
-          float scale = scale(t, scaleId);
-          out.add(
-              new Indicator(
-                  t.getId(),
-                  kind,
-                  t.getX(),
-                  t.getY(),
-                  t.getZ(),
-                  shown(scale),
-                  IndicatorKind.orderTagNumber(text),
-                  true,
-                  scale));
-        }
+      IndicatorKind kind = kindOf(e);
+      if (kind == null) {
+        continue;
       }
+      float scale = e.getEntityData().get(scaleId).x();
+      boolean glyph = e instanceof Display.TextDisplay;
+      int number = e instanceof Display.TextDisplay t ? IndicatorKind.orderTagNumber(text(t)) : -1;
+      out.add(
+          new Indicator(
+              e.getId(), kind, e.getX(), e.getY(), e.getZ(), shown(scale), number, glyph, scale));
     }
     return out;
   }
 
-  private static float scale(Display d, EntityDataAccessor<Vector3fc> scaleId) {
-    return d.getEntityData().get(scaleId).x();
+  /** The indicator {@code e} is, or {@code null} if it isn't one. */
+  static IndicatorKind kindOf(Entity e) {
+    if (e instanceof Display.ItemDisplay d) {
+      Identifier model = d.getItemStack().get(DataComponents.ITEM_MODEL);
+      return model != null ? IndicatorKind.fromModel(model.getNamespace(), model.getPath()) : null;
+    }
+    return e instanceof Display.TextDisplay t ? IndicatorKind.fromText(text(t)) : null;
+  }
+
+  static String text(Display.TextDisplay t) {
+    return t.getText().getString();
   }
 
   private static boolean shown(float scale) {

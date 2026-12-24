@@ -1,6 +1,7 @@
 package io.github.gotmemes.restaurantrusher.config;
 
 import io.github.gotmemes.restaurantrusher.RestaurantRusherClient;
+import io.github.gotmemes.restaurantrusher.core.IndicatorKind;
 import io.github.gotmemes.restaurantrusher.core.Urgency;
 import io.github.gotmemes.restaurantrusher.core.UrgencyColours;
 import io.github.gotmemes.restaurantrusher.util.AlertSounds;
@@ -33,6 +34,7 @@ public final class RestaurantRusherConfig extends Config {
   public static final String COLOURS = "Urgency Colours";
   public static final String FIRST_PERSON = "First Person";
   public static final String SOUND = "Urgency Sound";
+  public static final String CUSTOMER_ICONS = "Customer Icons";
 
   /**
    * The switch on the mod's OneConfig card: off hides the arrows, labels and customer list and
@@ -145,6 +147,43 @@ public final class RestaurantRusherConfig extends Config {
           "In first person, labels over the customers you can see get smaller the farther away"
               + " they are: Label Size at 12 blocks, up to 1.5x close up, down to 0.6x far away.")
   public static boolean scaleLabelsByDistance = true;
+
+  // --- Customer Icons: what the game itself draws over customers. Independent of the arrows.
+
+  @Switch(
+      title = "Hide Exclamation Marks",
+      category = GENERAL,
+      subcategory = CUSTOMER_ICONS,
+      description = "The game's mark over customers waiting to order.")
+  public static boolean hideAlerts = false;
+
+  @Switch(
+      title = "Hide Order Bubbles",
+      category = GENERAL,
+      subcategory = CUSTOMER_ICONS,
+      description = "The game's bubble with what a customer ordered.")
+  public static boolean hideBubbles = false;
+
+  @Switch(
+      title = "Hide Satisfaction Faces",
+      category = GENERAL,
+      subcategory = CUSTOMER_ICONS,
+      description = "The game's happy, neutral and angry faces.")
+  public static boolean hideMoods = false;
+
+  @Switch(
+      title = "Hide Order Numbers",
+      category = GENERAL,
+      subcategory = CUSTOMER_ICONS,
+      description = "The game's #7 over customers. The mod's own labels keep theirs.")
+  public static boolean hideOrderNumbers = false;
+
+  @Switch(
+      title = "Hide Added Seconds",
+      category = GENERAL,
+      subcategory = CUSTOMER_ICONS,
+      description = "The game's +17s over customers you just served.")
+  public static boolean hideAddedSeconds = false;
 
   // --- Urgency Colours: the arrows, labels and customer list. They default to the order card's
   // own colours; the take-order countdown uses the same three for 30 s.
@@ -457,6 +496,17 @@ public final class RestaurantRusherConfig extends Config {
       description = "Plays the sound as it would sound in a round.")
   public static void testUrgencySound() {
     AlertSounds.play(true);
+  }
+
+  /** Whether the player hid the game's own display of this kind. */
+  public static boolean hidesIndicator(IndicatorKind kind) {
+    return switch (kind) {
+      case ALERT -> hideAlerts;
+      case SPEECH -> hideBubbles;
+      case MOOD_HAPPY, MOOD_NEUTRAL, MOOD_ANGRY -> hideMoods;
+      case ORDER_TAG -> hideOrderNumbers;
+      case SERVED_TEXT -> hideAddedSeconds;
+    };
   }
 
   /** The colour pickers' current values (ARGB). */

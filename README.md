@@ -16,6 +16,9 @@ that provides a helper HUD in tracking orders and customers.
 - A movable HUD lists all of them.
 - Green, yellow and red follow the order card's colours. You can pick your own colours for all
   three in the settings.
+- You can hide what the game itself shows over customers: the exclamation mark, the bubble
+  with their order, the satisfaction face, the order number and the added seconds (`+17s`). Each has
+  its own switch.
 - An optional sound plays when a customer turns red. Pick it from a short list of Minecraft sounds,
   or type any sound id, including one from a resource pack.
 
